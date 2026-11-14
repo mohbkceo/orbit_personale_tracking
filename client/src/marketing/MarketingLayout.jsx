@@ -20,8 +20,8 @@ export function MarketingLayout() {
     meta.content = description;
   }, [pathname, i18n.resolvedLanguage, t]);
   return (
-    <div className="marketing-shell">
-      <MarketingHeader />
+    <div className={pathname === '/' ? 'marketing-shell orbit-home' : 'marketing-shell'}>
+      <MarketingHeader isHome={pathname === '/'} />
       <Outlet />
     </div>
   );

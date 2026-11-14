@@ -1,514 +1,424 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
-  BellRing,
-  CheckCircle2,
+  Bell,
+  CalendarDays,
   ChevronDown,
-  CirclePlay,
-  HandCoins,
-  ListTodo,
-  ShieldCheck,
-  WalletCards,
+  ChevronLeft,
+  ChevronRight,
+  ListChecks,
+  Send,
+  Target,
+  Wallet,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { analytics } from '../analytics/client.js';
 import { EVENTS } from '../analytics/events.js';
+import { marketingContent } from '../i18n/marketingContent.js';
 import { ProductPreview } from './ProductPreview.jsx';
-import './landing-hero.css';
-import './landing-conversion.css';
+import heroArt from './assets/hero.svg';
+import workspaceArt from './assets/workspace.svg';
+import focusArt from './assets/focus.svg';
+import goalsArt from './assets/goals.svg';
+import promoArt from './assets/promo.svg';
+import orbitMark from './assets/orbit-mark.webp';
+import './landing.css';
 
-const TELEGRAM_SCREENSHOTS = {
-  expense: '/images/orbit-telegram/expense.webp',
-  task: '/images/orbit-telegram/task.webp',
-  debt: '/images/orbit-telegram/debt.webp',
-};
+const features = [
+  { key: 'tasks', Icon: ListChecks, section: 'orbit-tasks' },
+  { key: 'goals', Icon: Target, section: 'orbit-goals' },
+  { key: 'money', Icon: Wallet, section: 'orbit-workspace' },
+  { key: 'reminders', Icon: Bell, section: 'orbit-workspace' },
+  { key: 'telegram', Icon: Send, section: 'orbit-demo' },
+  { key: 'events', Icon: CalendarDays, section: 'orbit-workspace' },
+];
 
-const COPY = {
-  en: {
-    eyebrow: 'Your everyday life, finally organized',
-    heroTop: 'Tasks, money & reminders.',
-    heroAccent: 'All in one place.',
-    heroBody:
-      'Record expenses, keep track of debts, manage your tasks and stay on top of what matters. Orbit keeps it simple.',
-    explore: 'See how it works',
-    reassurance: ['Free to start', 'No credit card needed', 'Telegram is optional'],
-    previewCaption: 'Illustrative dashboard preview',
-    floatingTitle: 'A calmer way to stay organized',
-    floatingBody: 'Less switching between notes, apps and messages.',
-    sectionLabel: 'Chat with Orbit',
-    demoTitle: 'Send a message. Orbit organizes it.',
-    demoIntro: 'Real conversations with Orbit Bot on Telegram. Choose an example.',
-    chatBotName: 'Orbit Bot',
-    chatBotSubtitle: 'Example conversation',
-    chatTryLabel: 'Choose an example',
-    chatToday: 'Today',
-    chatComposer: 'Choose an example above',
-    demoTabs: [
-      {
-        id: 'expense',
-        label: 'Expense',
-        caption: 'Expense recorded: 1,500 DZD — Flexy Ooredoo.',
-        alt: 'Orbit Telegram bot: message spent 1500 Flexy Ooredoo; bot confirms an expense of 1,500 DZD.',
-      },
-      {
-        id: 'task',
-        label: 'Task',
-        caption: 'Task added: collect goods from Port d’Alger.',
-        alt: 'Orbit Telegram bot: user asks to collect goods from Port d’Alger; bot confirms the task with medium priority.',
-      },
-      {
-        id: 'debt',
-        label: 'Debt',
-        caption: 'Debt recorded: Mounir owes 20,000 DZD.',
-        alt: 'Orbit Telegram bot: user enters a debt for Mounir, enters 20000, and bot records 20,000 DZD owed.',
-      },
-    ],
-    messageLabel: 'Example input',
-    outputLabel: 'Organized in Orbit',
-    demoNotice:
-      'Actual Telegram screenshots, cropped and softly blurred to highlight the messages. This preview does not send anything.',
-    demoCta: 'Create your free workspace',
-    benefitLabel: 'Built around your day',
-    benefitTitle: 'Make the important things easier to manage.',
-    benefitIntro: 'One simple workspace for the everyday details that are easy to lose track of.',
-    benefits: [
-      {
-        title: 'Know where your money goes',
-        description: 'Record expenses and income so you can understand your money at a glance.',
-      },
-      {
-        title: 'Keep your tasks moving',
-        description: 'Manage your to-dos, priorities and goals without juggling different lists.',
-      },
-      {
-        title: 'Remember what matters',
-        description: 'Keep important commitments and reminders visible when you need them.',
-      },
-      {
-        title: 'Stay clear on debts',
-        description: 'See what you owe and what others owe you, in one organized view.',
-      },
-    ],
-    stepsLabel: 'Getting started',
-    stepsTitle: 'Simple from the very first day.',
-    steps: [
-      {
-        title: 'Create a free account',
-        description: 'Set up your Orbit workspace without a payment card.',
-      },
-      {
-        title: 'Add your first item',
-        description: 'Start with an expense, a task, a debt or a reminder.',
-      },
-      {
-        title: 'See everything together',
-        description: 'Return to your dashboard to review and organize your day.',
-      },
-    ],
-    trustTitle: 'Start small. Keep control.',
-    trustBody:
-      'You can explore Orbit without paying. Connect Telegram later if you want quick entries from a messaging app. Some features depend on your selected plan.',
-    trustLink: 'View available plans',
-    faqLabel: 'Frequently asked questions',
-    faqTitle: 'A few things you might be wondering.',
-    faqs: [
-      {
-        question: 'Is Orbit free to use?',
-        answer:
-          'You can create an account and start on the free plan. Some features or sections may require an upgrade, depending on the current plan configuration.',
-      },
-      {
-        question: 'Do I need Telegram?',
-        answer:
-          'No. Orbit has a web dashboard. Telegram is an optional way to capture supported items quickly from your phone.',
-      },
-      {
-        question: 'Can I use Orbit on my phone?',
-        answer: 'Yes. Orbit works in your mobile browser as well as on larger screens.',
-      },
-      {
-        question: 'What can I organize with Orbit?',
-        answer:
-          'Tasks, reminders, goals, expenses, income, debts and other everyday information. Availability of individual features can vary by plan.',
-      },
-    ],
-    finalTitle: 'Less to remember. More room to focus.',
-    finalBody: 'Give your everyday tasks and money one simple home.',
-    footerTagline: 'Keep your everyday life in order.',
-    about: 'About',
-    features: 'Features',
-    pricing: 'Pricing',
-    signIn: 'Sign in',
-  },
-  ar: {
-    eyebrow: 'كل تفاصيل يومك، في مكان واحد',
-    heroTop: 'مهامك، أموالك وتذكيراتك.',
-    heroAccent: 'كلها في مكان واحد.',
-    heroBody:
-      'سجّل مصاريفك، تابع ديونك، نظّم مهامك ومتنساش مواعيدك. Orbit يساعدك تتابع كل شيء بسهولة.',
-    explore: 'شوف كيفاش يخدم',
-    reassurance: ['ابدأ مجانًا', 'مجانية مدى الحياة', 'تيليغرام اختياري'],
-    previewCaption: 'معاينة توضيحية للوحة التحكم',
-    floatingTitle: 'نظّم يومك براحة أكثر',
-    floatingBody: 'بلا ما تبقى تقلب بين الملاحظات والتطبيقات.',
-    sectionLabel: 'دردشة مع Orbit',
-    demoTitle: 'ابعث رسالة، وOrbit ينظّمها.',
-    demoIntro: 'محادثات حقيقية مع بوت Orbit في تيليغرام. اختار مثال.',
-    chatBotName: 'Orbit Bot',
-    chatBotSubtitle: 'محادثة توضيحية',
-    chatTryLabel: 'اختار مثال',
-    chatToday: 'اليوم',
-    chatComposer: 'اختار مثال من الفوق',
-    demoTabs: [
-      {
-        id: 'expense',
-        label: 'مصروف',
-        caption: 'تم تسجيل مصروف 1,500 دج — Flexy Ooredoo.',
-        alt: 'محادثة في بوت Orbit على تيليغرام: تسجيل مصروف 1500 دج، Flexy Ooredoo.',
-      },
-      {
-        id: 'task',
-        label: 'مهمة',
-        caption: 'تمت إضافة مهمة جلب السلعة من Port d’Alger.',
-        alt: 'محادثة في بوت Orbit على تيليغرام: إضافة مهمة لجلب السلعة من Port d’Alger بأولوية متوسطة.',
-      },
-      {
-        id: 'debt',
-        label: 'دين',
-        caption: 'تم تسجيل دين 20,000 دج مستحق عند Mounir.',
-        alt: 'محادثة في بوت Orbit على تيليغرام: تسجيل دين مستحق عند Mounir بمبلغ 20000 دج.',
-      },
-    ],
-    messageLabel: 'مثال على رسالة',
-    outputLabel: 'منظّمة في Orbit',
-    demoNotice:
-      'صور من محادثات تيليغرام الفعلية، تم قصّ بعض الأجزاء وتمويهها للتركيز على الرسائل. هذه المعاينة لا ترسل أي شيء.',
-    demoCta: 'أنشئ مساحتك مجانًا',
-    benefitLabel: 'مصمّم ليومك',
-    benefitTitle: 'كل التفاصيل المهمة، أسهل في التنظيم.',
-    benefitIntro: 'مساحة واحدة للأمور اليومية اللي ساهل تتنسى أو تتخلط.',
-    benefits: [
-      {
-        title: 'اعرف وين تروح دراهمك',
-        description: 'سجّل مصاريفك ودخلك، وشوف وضعيتك المالية بوضوح.',
-      },
-      {
-        title: 'نظّم المهام والأهداف',
-        description: 'تابع واش لازم تدير والأولويات تاعك، بلا قوائم متفرّقة.',
-      },
-      {
-        title: 'متنساش الأمور المهمة',
-        description: 'خلي مواعيدك وتذكيراتك واضحة وفي متناولك.',
-      },
-      {
-        title: 'تابع ديونك بلا تخلاط',
-        description: 'اعرف شحال عليك وشحال عند الناس، في مكان واحد.',
-      },
-    ],
-    stepsLabel: 'كيفاش تبدأ',
-    stepsTitle: 'ساهل من أول استعمال.',
-    steps: [
-      { title: 'أنشئ حساب مجاني', description: 'افتح مساحتك الخاصة مجانية مدى الحياة.' },
-      { title: 'أضف أول معلومة', description: 'ابدأ بمصروف، مهمة، دين أو تذكير.' },
-      { title: 'شوف كل شيء منظّم', description: 'ارجع للوحة التحكم وتابع تفاصيل يومك بسهولة.' },
-    ],
-    trustTitle: 'ابدأ ببساطة، وتحكّم في اختيارك.',
-    trustBody:
-      'تقدر تبدأ مجانًا، وتربط تيليغرام لاحقًا إذا حبيت تضيف معلومات برسالة. بعض المزايا تعتمد على الخطة المختارة.',
-    trustLink: 'شوف الاشتراكات المتاحة',
-    faqLabel: 'أسئلة متكررة',
-    faqTitle: 'كل ما تحتاج تعرفه قبل البداية.',
-    faqs: [
-      {
-        question: 'هل Orbit مجاني؟',
-        answer:
-          'تقدر تنشئ حساب وتبدأ بالخطة المجانية. بعض الأقسام أو الميزات تحتاج ترقية حسب إعدادات الخطط الحالية.',
-      },
-      {
-        question: 'هل لازم نستعمل تيليغرام؟',
-        answer:
-          'لا. تقدر تستعمل Orbit مباشرة من الموقع. تيليغرام اختيار إضافي لإدخال المعلومات المدعومة بسرعة من هاتفك.',
-      },
-      {
-        question: 'نقدر نستعمل Orbit من الهاتف؟',
-        answer: 'نعم، تقدر تستعمله من متصفح الهاتف أو الكمبيوتر.',
-      },
-      {
-        question: 'واش نقدر ننظّم في Orbit؟',
-        answer:
-          'المهام، التذكيرات، الأهداف، المصاريف، المداخيل، الديون وغيرها. توفر بعض الميزات يختلف حسب الاشتراك.',
-      },
-    ],
-    finalTitle: 'ما تبقاش كل حاجة في بلاصة.',
-    finalBody: 'اجمع مهامك وأموالك وتذكيراتك في مساحة واحدة بسيطة.',
-    footerTagline: 'يوم منظّم، بلا تعقيد.',
-    about: 'حول Orbit',
-    features: 'المزايا',
-    pricing: 'الأسعار',
-    signIn: 'تسجيل الدخول',
-  },
-};
-
-const BENEFIT_ICONS = [WalletCards, ListTodo, BellRing, HandCoins];
-
-function trackCTA(placement) {
-  analytics.track(EVENTS.HOMEPAGE_CTA_CLICKED, { placement });
-}
-
-function StartButton({ label, placement, className = '' }) {
+function StartLink({ placement, children }) {
   return (
     <Link
       to="/register"
-      className={`ol-button ol-button--primary ${className}`}
-      onClick={() => trackCTA(placement)}
+      className="orbit-button"
+      onClick={() => analytics.track(EVENTS.HOMEPAGE_CTA_CLICKED, { placement })}
     >
-      <span>{label}</span>
-      <ArrowRight size={18} className="ol-rtl-flip" aria-hidden="true" />
+      {children}
     </Link>
   );
 }
 
-function Heading({ eyebrow, title, description, centered = false, id }) {
+function FeatureStrip({ copy, rtl }) {
+  const list = useRef(null);
+  const [edges, setEdges] = useState({ atStart: true, atEnd: true });
+
+  function updateControls() {
+    if (!list.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = list.current;
+    const offset = Math.abs(scrollLeft);
+    const atStart = offset < 2;
+    const atEnd = scrollWidth - clientWidth - offset < 2;
+    setEdges((current) =>
+      current.atStart === atStart && current.atEnd === atEnd ? current : { atStart, atEnd },
+    );
+  }
+
+  useEffect(() => {
+    const observer = new ResizeObserver(updateControls);
+    observer.observe(list.current);
+    updateControls();
+    return () => observer.disconnect();
+  }, [rtl]);
+
+  function scrollFeatures(direction) {
+    const track = list.current;
+    track.scrollBy({ left: direction * (rtl ? -1 : 1) * track.clientWidth * 0.8 });
+  }
+
   return (
-    <div className={`ol-section-heading ${centered ? 'ol-section-heading--center' : ''}`}>
-      <p className="ol-eyebrow">{eyebrow}</p>
-      <h2 id={id}>{title}</h2>
-      {description && <p className="ol-section-description pt-4">{description}</p>}
-    </div>
+    <nav className="orbit-feature-strip" aria-label={copy.featureNav}>
+      <div className="orbit-container orbit-feature-strip-inner">
+        <button
+          type="button"
+          className="orbit-strip-arrow"
+          aria-label={copy.previousFeatures}
+          aria-controls="orbit-feature-links"
+          aria-disabled={edges.atStart}
+          onClick={() => {
+            if (!edges.atStart) scrollFeatures(-1);
+          }}
+        >
+          <ChevronLeft size={19} aria-hidden="true" />
+        </button>
+        <ul
+          className="orbit-feature-links"
+          id="orbit-feature-links"
+          ref={list}
+          onScroll={updateControls}
+        >
+          {features.map(({ key, Icon, section }) => (
+            <li key={key}>
+              <a
+                href={'#' + section}
+                onClick={
+                  key === 'telegram'
+                    ? () =>
+                        analytics.track(EVENTS.HOMEPAGE_DEMO_INTERACTION, { action: 'navigate' })
+                    : undefined
+                }
+              >
+                <span className="orbit-feature-icon" data-feature={key}>
+                  <Icon size={20} strokeWidth={2.4} aria-hidden="true" />
+                </span>
+                {copy.categories[key]}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="orbit-strip-arrow"
+          aria-label={copy.nextFeatures}
+          aria-controls="orbit-feature-links"
+          aria-disabled={edges.atEnd}
+          onClick={() => {
+            if (!edges.atEnd) scrollFeatures(1);
+          }}
+        >
+          <ChevronRight size={19} aria-hidden="true" />
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function FeatureSection({ id, copy, art, artFirst = false }) {
+  return (
+    <section
+      id={id}
+      className="orbit-section orbit-feature"
+      aria-labelledby={id + '-title'}
+      tabIndex={-1}
+    >
+      <div className="orbit-container orbit-split" data-art-first={artFirst} data-reveal>
+        <div className="orbit-copy">
+          <h2 id={id + '-title'}>{copy.title}</h2>
+          <p>{copy.body}</p>
+        </div>
+        <img
+          className="orbit-feature-art"
+          src={art}
+          alt={copy.art}
+          width="500"
+          height="330"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    </section>
+  );
+}
+
+function TelegramSection({ copy, startLabel }) {
+  const [active, setActive] = useState('expense');
+  const example = copy.examples[active];
+
+  function selectExample(id) {
+    if (id === active) return;
+    setActive(id);
+    analytics.track(EVENTS.HOMEPAGE_DEMO_INTERACTION, { action: 'switch', example: id });
+  }
+
+  return (
+    <section
+      className="orbit-section orbit-telegram"
+      id="orbit-demo"
+      aria-labelledby="orbit-demo-title"
+      tabIndex={-1}
+    >
+      <div className="orbit-container orbit-split" data-art-first="true" data-reveal>
+        <div className="orbit-copy">
+          <h2 id="orbit-demo-title">{copy.title}</h2>
+          <p>{copy.body}</p>
+          <div className="orbit-demo-options" role="group" aria-label={copy.selector}>
+            {Object.entries(copy.examples).map(([id, { label }]) => (
+              <button
+                key={id}
+                type="button"
+                className="orbit-button orbit-button--secondary"
+                aria-pressed={active === id}
+                aria-controls="orbit-telegram-example"
+                onClick={() => selectExample(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="orbit-demo-note">{copy.notice}</p>
+          <StartLink placement="demo">{startLabel}</StartLink>
+        </div>
+        <figure className="orbit-telegram-figure" id="orbit-telegram-example">
+          <div className="orbit-telegram-art">
+            <svg
+              className="orbit-telegram-decoration"
+              viewBox="0 0 500 410"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M49 263C9 195 58 121 131 111c49-7 85 10 132-5 75-25 152 10 174 83 22 75-27 143-106 164-98 27-233-8-282-90Z"
+                fill="#EAF7FF"
+              />
+              <path
+                d="M93 111c-47 24-62 64-45 85 58 69 316-87 374-11 27 36-24 81-58 93"
+                stroke="#94D4EF"
+                strokeWidth="3"
+                strokeDasharray="5 8"
+                strokeLinecap="round"
+              />
+              <path d="m360 128 105-49-30 83-29-21-20 22 3-32-29-3Z" fill="#54B8E7" />
+              <path d="m389 131 59-38-42 48-20 22Z" fill="#2787B3" />
+              <path
+                d="M80 269v26m-13-13h26m324 13v22m-11-11h22"
+                stroke="#FF9F6C"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <circle cx="103" cy="220" r="6" fill="#74C8EA" />
+              <circle cx="386" cy="234" r="5" fill="#74C8EA" />
+            </svg>
+            <div className="orbit-telegram-screen">
+              <img
+                key={active}
+                src={'/images/orbit-telegram/' + active + '.webp'}
+                alt={example.alt}
+                width="710"
+                height="1070"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          </div>
+          <figcaption aria-live="polite" aria-atomic="true">
+            {example.caption}
+          </figcaption>
+        </figure>
+      </div>
+    </section>
   );
 }
 
 export default function Landing() {
   const { t, i18n } = useTranslation();
-  const isArabic = i18n.resolvedLanguage?.startsWith('ar');
-  const copy = COPY[isArabic ? 'ar' : 'en'];
-  const [activeExample, setActiveExample] = useState('expense');
-  const example = copy.demoTabs.find(({ id }) => id === activeExample) || copy.demoTabs[0];
+  const rtl = i18n.resolvedLanguage === 'ar';
+  const copy = marketingContent[rtl ? 'ar' : 'en'].landing;
+  const startLabel = t('marketing:getStarted');
+  const landing = useRef(null);
+
+  useEffect(() => {
+    const { hash } = window.location;
+    if (hash.startsWith('#orbit-')) document.getElementById(hash.slice(1))?.scrollIntoView();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('orbit-entered');
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.14 },
+    );
+    landing.current
+      .querySelectorAll('[data-reveal]')
+      .forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <main className="orbit-landing" dir={isArabic ? 'rtl' : 'ltr'}>
-      <section className="ol-hero" aria-labelledby="orbit-hero-title">
-        <div className="ol-container ol-hero__grid">
-          <div className="ol-hero__copy">
-            <h1 id="orbit-hero-title">
-              <span>{copy.heroTop}</span>
-              <span className="ol-hero__accent">{copy.heroAccent}</span>
-            </h1>
-            <p className="ol-hero__description pt-5">{copy.heroBody}</p>
-            <div className="ol-hero__actions">
-              <StartButton label={t('marketing:startFree')} placement="hero" />
-              <a
-                className="ol-button ol-button--secondary"
-                href="#orbit-demo"
-                onClick={() =>
-                  analytics.track(EVENTS.HOMEPAGE_DEMO_INTERACTION, { action: 'navigate' })
-                }
-              >
-                <CirclePlay size={19} aria-hidden="true" />
-                {copy.explore}
-              </a>
+    <div className="orbit-landing" dir={rtl ? 'rtl' : 'ltr'} ref={landing}>
+      <main>
+        <section className="orbit-hero" aria-labelledby="orbit-hero-title">
+          <div className="orbit-container orbit-split" data-art-first="true">
+            <div className="orbit-hero-copy">
+              <h1 id="orbit-hero-title">
+                {copy.hero[0]} <span>{copy.hero[1]}</span>
+              </h1>
+              <p>{copy.intro}</p>
+              <div className="orbit-hero-actions">
+                <StartLink placement="hero">{startLabel}</StartLink>
+                <Link to="/login" className="orbit-button orbit-button--secondary">
+                  {copy.signIn}
+                </Link>
+              </div>
             </div>
-            <ul
-              className="ol-reassurance pt-7"
-              aria-label={isArabic ? 'مزايا البداية' : 'Getting started'}
-            >
-              {copy.reassurance.map((item) => (
-                <li key={item}>
-                  <CheckCircle2 size={15} aria-hidden="true" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="ol-hero__visual" aria-label={copy.previewCaption}>
-            <div className="ol-hero__orb" aria-hidden="true" />
-            <div className="ol-hero__ring" aria-hidden="true" />
-            <div className="ol-hero__phone">
-              <ProductPreview />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section
-        className="ol-section ol-demo-section"
-        id="orbit-demo"
-        aria-labelledby="orbit-demo-title"
-      >
-        <div className="ol-container ol-demo-layout">
-          <div className="ol-demo-copy">
-            <StartButton
-              label={t('marketing:startFree')}
-              placement="demo"
-              className="ol-demo-cta "
+            <img
+              className="orbit-hero-art"
+              src={heroArt}
+              alt={copy.heroArt}
+              width="560"
+              height="464"
+              fetchPriority="high"
             />
           </div>
+        </section>
 
-          <div className="ol-screenshot-demo">
-            <div className="ol-demo-tabs" role="group" aria-label={copy.chatTryLabel}>
-              {copy.demoTabs.map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`ol-demo-tab ${activeExample === id ? 'is-active' : ''}`}
-                  aria-pressed={activeExample === id}
-                  onClick={() => {
-                    if (activeExample !== id) {
-                      setActiveExample(id);
-                      analytics.track(EVENTS.HOMEPAGE_DEMO_INTERACTION, {
-                        action: 'switch',
-                        example: id,
-                      });
-                    }
-                  }}
-                >
-                  {label}
-                </button>
+        <FeatureStrip copy={copy} rtl={rtl} />
+        <FeatureSection id="orbit-workspace" copy={copy.workspace} art={workspaceArt} />
+        <FeatureSection id="orbit-tasks" copy={copy.focus} art={focusArt} artFirst />
+        <FeatureSection id="orbit-goals" copy={copy.goals} art={goalsArt} />
+        <TelegramSection copy={copy.telegram} startLabel={startLabel} />
+
+        <section
+          className="orbit-section orbit-device-section"
+          aria-labelledby="orbit-devices-title"
+        >
+          <div className="orbit-container" data-reveal>
+            <div className="orbit-copy orbit-centered">
+              <h2 id="orbit-devices-title">{copy.devices.title}</h2>
+              <p>{copy.devices.body}</p>
+            </div>
+            <ProductPreview
+              copy={copy.devices}
+              categories={copy.categories}
+              language={rtl ? 'ar' : 'en'}
+            />
+          </div>
+        </section>
+
+        <section className="orbit-section orbit-promo" aria-labelledby="orbit-promo-title">
+          <div className="orbit-container orbit-split" data-reveal>
+            <div className="orbit-copy">
+              <h2 id="orbit-promo-title">{copy.promo.title}</h2>
+              <Link className="orbit-button" to="/pricing">
+                {copy.promo.link}
+              </Link>
+            </div>
+            <img
+              className="orbit-feature-art"
+              src={promoArt}
+              width="500"
+              height="330"
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+        </section>
+
+        <section className="orbit-section orbit-steps" aria-labelledby="orbit-steps-title">
+          <div className="orbit-container" data-reveal>
+            <h2 id="orbit-steps-title">{copy.stepsTitle}</h2>
+            <ol className="orbit-steps-list">
+              {copy.steps.map(({ title, body }, index) => (
+                <li key={index}>
+                  <span
+                    className="orbit-step-art"
+                    aria-hidden="true"
+                    style={{ backgroundPosition: [0, 50, 100][index] + '% center' }}
+                  />
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="orbit-section orbit-faq" aria-labelledby="orbit-faq-title">
+          <div className="orbit-container">
+            <h2 id="orbit-faq-title">{copy.faqTitle}</h2>
+            <div className="orbit-faq-list">
+              {copy.faqs.map(({ question, answer }, index) => (
+                <details key={index}>
+                  <summary
+                    onClick={(event) => {
+                      if (!event.currentTarget.parentElement.open) {
+                        analytics.track(EVENTS.HOMEPAGE_FAQ_OPENED, { faqIndex: index });
+                      }
+                    }}
+                  >
+                    {question}
+                    <ChevronDown size={20} aria-hidden="true" />
+                  </summary>
+                  <p>{answer}</p>
+                </details>
               ))}
             </div>
-
-            <figure className="ol-telegram-figure">
-              <div className="ol-telegram-screen" aria-live="polite" aria-atomic="true">
-                <img
-                  key={activeExample}
-                  src={TELEGRAM_SCREENSHOTS[activeExample]}
-                  alt={example.alt}
-                  width="710"
-                  height="1070"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
-              <figcaption className="ol-telegram-caption pt-3 px-2 font-bold font-mono">
-                {example.caption}
-              </figcaption>
-            </figure>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="ol-section ol-benefits-section" aria-labelledby="orbit-benefits-title">
-        <div className="ol-container">
-          <Heading
-            eyebrow={copy.benefitLabel}
-            title={copy.benefitTitle}
-            description={copy.benefitIntro}
-            id="orbit-benefits-title"
-            centered
-          />
-          <div className="ol-benefit-grid">
-            {copy.benefits.map(({ title, description }, index) => {
-              const Icon = BENEFIT_ICONS[index];
-              return (
-                <article className="ol-benefit-card" key={title}>
-                  <span className="ol-benefit-icon">
-                    <Icon size={24} aria-hidden="true" />
-                  </span>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </article>
-              );
-            })}
+        <section className="orbit-section orbit-final" aria-labelledby="orbit-final-title">
+          <div className="orbit-container orbit-centered" data-reveal>
+            <h2 id="orbit-final-title">{copy.finalTitle}</h2>
+            <StartLink placement="final">{startLabel}</StartLink>
           </div>
-        </div>
-      </section>
-
-      <section className="ol-section ol-steps-section" aria-labelledby="orbit-steps-title">
-        <div className="ol-container">
-          <Heading
-            eyebrow={copy.stepsLabel}
-            title={copy.stepsTitle}
-            id="orbit-steps-title"
-            centered
-          />
-          <ol className="ol-steps-grid">
-            {copy.steps.map(({ title, description }, index) => (
-              <li key={title} className="ol-step">
-                <span className="ol-step__number">{String(index + 1).padStart(2, '0')}</span>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="ol-trust-section" aria-labelledby="orbit-trust-title">
-        <div className="ol-container ol-trust-layout">
-          <span className="ol-trust-icon">
-            <ShieldCheck size={28} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 id="orbit-trust-title">{copy.trustTitle}</h2>
-            <p>{copy.trustBody}</p>
-          </div>
-          <Link to="/pricing" className="ol-text-link">
-            {copy.trustLink} <ArrowRight size={17} className="ol-rtl-flip" aria-hidden="true" />
+          <svg
+            className="orbit-footer-wave"
+            viewBox="0 0 1440 64"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0 28c135 0 168-22 309-22s199 28 364 28S893 2 1035 2s199 27 405 27v35H0Z"
+              fill="currentColor"
+            />
+          </svg>
+        </section>
+      </main>
+      <footer className="orbit-footer">
+        <div className="orbit-container orbit-footer-inner">
+          <Link to="/" className="orbit-footer-brand" aria-label={t('marketing:home')}>
+            <img src={orbitMark} width="34" height="34" loading="lazy" decoding="async" alt="" />
+            <b>Orbit</b>
           </Link>
-        </div>
-      </section>
-
-      <section className="ol-section ol-faq-section" aria-labelledby="orbit-faq-title">
-        <div className="ol-container ol-faq-layout">
-          <Heading eyebrow={copy.faqLabel} title={copy.faqTitle} id="orbit-faq-title" />
-          <div className="ol-faq-list">
-            {copy.faqs.map(({ question, answer }, index) => (
-              <details
-                className="ol-faq"
-                key={question}
-                onToggle={(event) => {
-                  if (event.currentTarget.open) {
-                    analytics.track(EVENTS.HOMEPAGE_FAQ_OPENED, { faqIndex: index });
-                  }
-                }}
-              >
-                <summary>
-                  {question}
-                  <ChevronDown size={19} aria-hidden="true" />
-                </summary>
-                <p>{answer}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="ol-final-section" aria-labelledby="orbit-final-title">
-        <div className="ol-container ol-final-inner">
-          <div className="ol-final-glow" aria-hidden="true" />
-          <h2 id="orbit-final-title">{copy.finalTitle}</h2>
-          <p>{copy.finalBody}</p>
-          <StartButton
-            label={t('marketing:startFree')}
-            placement="final"
-            className="ol-final-button"
-          />
-          <span className="ol-final-reassurance">
-            <CheckCircle2 size={17} aria-hidden="true" /> {copy.reassurance[1]}
-          </span>
-        </div>
-      </section>
-
-      <footer className="ol-footer">
-        <div className="ol-container ol-footer-inner">
-          <div className="ol-footer-brand">
-            <img src="/logo-orbit.png" alt="" width="32" height="32" />
-            <div>
-              <strong>Orbit</strong>
-              <small>{copy.footerTagline}</small>
-            </div>
-          </div>
-          <nav aria-label={isArabic ? 'روابط إضافية' : 'Additional links'}>
-            <Link to="/features">{copy.features}</Link>
-            <Link to="/pricing">{copy.pricing}</Link>
-            <Link to="/about">{copy.about}</Link>
-            <Link to="/login">{copy.signIn}</Link>
+          <nav aria-label={copy.footerNav}>
+            <Link to="/features">{t('marketing:features')}</Link>
+            <Link to="/pricing">{t('marketing:pricing')}</Link>
+            <Link to="/about">{t('marketing:about')}</Link>
+            <Link to="/login">{t('auth:signIn')}</Link>
           </nav>
           <small>© {new Date().getFullYear()} Orbit</small>
         </div>
       </footer>
-    </main>
+    </div>
   );
 }

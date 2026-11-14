@@ -90,8 +90,14 @@ describe('first-party analytics', () => {
     const agent = request.agent(app);
     const start = await agent.post('/api/analytics/session').send(entry()).expect(200);
     const event = { eventId: randomUUID(), name: EVENTS.PAGE_VIEWED, path: '/', occurredAt: new Date().toISOString(), properties: { section: 'hero' } };
-    await agent.post('/api/analytics/events/batch').send({ events: [event, event] }).expect(200);
+    const homepageEvents = [
+      { name: EVENTS.HOMEPAGE_CTA_CLICKED, properties: { placement: 'hero' } },
+      { name: EVENTS.HOMEPAGE_DEMO_INTERACTION, properties: { action: 'switch', example: 'task' } },
+      { name: EVENTS.HOMEPAGE_FAQ_OPENED, properties: { faqIndex: 0 } },
+    ].map((interaction) => ({ ...event, ...interaction, eventId: randomUUID() }));
+    await agent.post('/api/analytics/events/batch').send({ events: [event, event, ...homepageEvents] }).expect(200);
     expect(await AnalyticsEvent.countDocuments({ eventId: event.eventId })).toBe(1);
+    expect(await AnalyticsEvent.countDocuments({ eventId: { $in: homepageEvents.map(({ eventId }) => eventId) } })).toBe(homepageEvents.length);
     await agent.post('/api/analytics/events/batch').send({ events: [{ ...event, eventId: randomUUID(), properties: { bad: 'x'.repeat(300) } }] }).expect(422);
     await agent.post('/api/analytics/events/batch').send({ events: Array.from({ length: 26 }, () => event) }).expect(422);
     await agent.post('/api/analytics/events/batch').send({ events: [{ ...event, name: 'purchase_completed' }] }).expect(422);

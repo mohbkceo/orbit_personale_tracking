@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 330" fill="none">
+  <ellipse cx="262" cy="291" rx="155" ry="14" fill="#172536"/>
+  <path d="M219 279h85v11h-85z" fill="#DC6D3D"/>
+  <rect x="206" y="270" width="112" height="16" rx="8" fill="#FFB181"/>
+  <path d="M261 273v-81" stroke="#FFB181" stroke-width="10" stroke-linecap="round"/>
+  <path d="M178 225c27 23 85 32 136 6 54-28 75-88 47-133" stroke="#F8814F" stroke-width="12" stroke-linecap="round"/>
+  <path d="M178 225c27 23 85 32 136 6 54-28 75-88 47-133" stroke="#FFAA77" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="254" cy="149" r="80" fill="#FC8650"/>
+  <path d="M329 121c-7 75-71 112-134 82a80 80 0 0 0 134-82Z" fill="#DF6431"/>
+  <path d="M198 126c15-31 45-42 68-37" stroke="#FFA475" stroke-width="7" stroke-linecap="round"/>
+  <path d="M217 151c16-15 51-16 71-3 13 9 11 28-1 38-16 13-52 16-70 3-12-9-12-29 0-38Z" fill="#FFCFAB"/>
+  <path d="M235 160v6m33-7v6" stroke="#633323" stroke-width="7" stroke-linecap="round"/>
+  <path d="M245 177c4 4 10 4 14 0" stroke="#A75735" stroke-width="3" stroke-linecap="round"/>
+  <path d="M177 137c-33 21-59 53-43 66 17 14 89 0 159-38 71-38 113-76 95-93-11-10-47-5-77 7" stroke="#77C9EF" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="362" cy="99" r="15" fill="#ADF0FF"/>
+  <circle cx="362" cy="99" r="7" fill="#63C0E7"/>
+  <circle cx="174" cy="207" r="12" fill="#FFC998"/>
+  <circle cx="174" cy="207" r="6" fill="#F0945D"/>
+  <g transform="rotate(-12 121 103)">
+    <rect x="81" y="72" width="79" height="68" rx="17" fill="#335676"/>
+    <rect x="79" y="66" width="79" height="68" rx="17" fill="#C7EDFC"/>
+    <path d="m99 99 12 12 26-27" stroke="#2D789F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="rotate(12 404 207)">
+    <rect x="371" y="176" width="69" height="68" rx="18" fill="#A24D35"/>
+    <rect x="369" y="170" width="69" height="68" rx="18" fill="#FFC59E"/>
+    <circle cx="403" cy="204" r="18" stroke="#AA4B30" stroke-width="3.5"/>
+    <circle cx="403" cy="204" r="9" stroke="#AA4B30" stroke-width="3.5"/>
+    <circle cx="403" cy="204" r="2.5" fill="#AA4B30"/>
+  </g>
+  <path d="M203 65V43m-11 11h22m214 83v-22m-11 11h22m-338 125v-18m-9 9h18" stroke="#FFC898" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="147" cy="155" r="5" fill="#76C9EC"/>
+  <circle cx="390" cy="268" r="5" fill="#76C9EC"/>
+</svg>
