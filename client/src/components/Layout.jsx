@@ -1,179 +1,174 @@
-import { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom';
-import {
-  Bell, BookOpenText, CalendarCheck2, CalendarDays, CircleDollarSign, Command, ContactRound,
-  CreditCard, FolderKanban, Gauge, Goal, Landmark, LayoutList, LogOut, Menu,
-  Moon, Plus, ReceiptText, Search, Settings, Sparkles, Sun, WalletCards, X,
-  LockKeyhole,
-} from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
+import { Suspense, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { CalendarCheck2, CircleHelp, Command, House, LockKeyhole, LogOut, Menu as MenuIcon, Moon, Plus, Search, Settings, Sparkles, Sun, WalletCards, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '../context/useApp.js';
 import { useAuth } from '../context/useAuth.js';
+import { useCapabilities } from '../context/CapabilitiesContext.js';
+import { useDialog } from '../hooks/useDialog.js';
 import { cn } from '../utils/format.js';
+import { api } from '../api/client.js';
+import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
+import logo from '../marketing/assets/orbit-mark.webp';
+import { Menu } from './Menu.jsx';
 import { QuickAdd } from './QuickAdd.jsx';
 import { SearchPalette } from './SearchPalette.jsx';
-import { AnimatedPage } from '../animations/AnimatedPage.jsx';
-import { api } from '../api/client.js';
-import { useCapabilities } from '../context/CapabilitiesContext.js';
+import { SkeletonPage } from './ui.jsx';
 import { TelegramControl, TelegramConnectionDialog } from './TelegramConnection.jsx';
-import { useTranslation } from 'react-i18next';
-import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
+import { resolveLink, navigationGroups, visibleGroups } from './navigation.js';
 
-const primaryLinks = [
-  ['Dashboard', '/panel', Gauge], ['Tasks', '/panel/tasks', CalendarCheck2],
-  ['Goals', '/panel/planning/goals', Goal], ['Expenses', '/panel/money/expenses', ReceiptText],
-  ['Debts', '/panel/money/debts', Landmark], ['Reminders', '/panel/reminders', Bell],
-  ['Events', '/panel/events', CalendarDays],
-];
-const secondaryLinks = [
-  ['Accounts', '/panel/money/accounts', WalletCards], ['Transactions', '/panel/money/transactions', LayoutList],
-  ['Income', '/panel/money/income', CircleDollarSign], ['Bills', '/panel/planning/bills', CreditCard],
-  ['Subscriptions', '/panel/planning/subscriptions', Bell], ['Projects', '/panel/personal/projects', FolderKanban],
-  ['Habits', '/panel/personal/habits', Sparkles],
-  ['Contacts', '/panel/personal/contacts', ContactRound], ['Notes', '/panel/personal/notes', BookOpenText],
-];
-const sectionForPath = (path) => path === '/panel' ? 'dashboard' : path.split('/').at(-1);
+// Transactions, Expenses and Income are tabs of one page: no page transition between them.
+const moneyTabs = /^\/panel\/money\/(transactions|expenses|income)$/;
+const pageKey = (path) => moneyTabs.test(path) ? 'money' : path;
 
 function Brand() {
-  const { t: _t } = useTranslation();
-  return <NavLink to="/panel" className="flex items-center gap-2.5 text-sidebar-text" aria-label={_t('navigation:ui.orbitDashboard')}>
-    <img src="/logo-orbit.png" alt="" className="h-9 w-9 object-contain" draggable={false} />
-    <span className="font-display text-xl font-bold tracking-tight">Orbit</span>
-  </NavLink>;
+  const { t } = useTranslation();
+  return <Link to="/panel" className="flex items-center gap-2 text-sidebar-text" aria-label={t('navigation:ui.orbitDashboard')}>
+    <img src={logo} alt="" width="26" height="26" className="h-[26px] w-[26px] object-contain" draggable={false} />
+    <span className="font-display text-lg font-bold tracking-tight">Orbit</span>
+  </Link>;
 }
 
-function SidebarLink({ label, path, Icon, close }) {
+function SidebarLink({ link, close }) {
   const { t } = useTranslation();
-  const { decision } = useCapabilities();
-  const access = path === '/panel/settings' ? null : decision(sectionForPath(path));
-  if (access && !access.allowed && access.presentation?.visibleWhenLocked === false) return null;
-  return <NavLink end={path === '/panel'} to={path} onClick={close} className={({ isActive }) => cn(
-    'flex min-h-10 items-center gap-3 rounded-[var(--orbit-control-radius)] px-3 text-[13px] font-medium transition-colors',
-    isActive ? 'bg-sidebar-selected font-semibold text-primary' : 'text-sidebar-text hover:bg-sidebar-hover',
+  const { pathname } = useLocation();
+  const active = link.paths.includes(pathname);
+  const Icon = link.icon;
+  return <Link to={link.path} onClick={close} aria-current={active ? 'page' : undefined} className={cn(
+    'flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors lg:min-h-8',
+    active ? 'bg-sidebar-selected font-semibold text-sidebar-text shadow-[0_1px_2px_rgb(16_20_26/.06)]' : 'text-sidebar-text hover:bg-sidebar-hover',
   )}>
-    {({ isActive }) => <><Icon size={18} strokeWidth={1.8} className={isActive ? 'text-primary' : 'text-sidebar-muted'} /><span className="flex-1">{t(label === 'Settings' ? 'settings' : `navigation:${label.toLowerCase()}`)}</span>{access && !access.allowed && <LockKeyhole size={13} className="text-sidebar-muted" aria-label={t('locked')} />}</>}
-  </NavLink>;
+    <Icon size={17} strokeWidth={active ? 2.1 : 1.8} className={active ? 'text-primary' : 'text-sidebar-muted'} />
+    <span className="flex-1 truncate">{t(link.key === 'settings' ? 'settings' : `navigation:${link.key}`)}</span>
+    {link.locked && <LockKeyhole size={13} className="text-sidebar-muted" aria-label={t('locked')} />}
+  </Link>;
 }
+
+const settingsLink = { key: 'settings', path: '/panel/settings', paths: ['/panel/settings'], icon: Settings };
 
 function Sidebar({ open, close }) {
-  const { t: _t } = useTranslation();
   const { t } = useTranslation();
-  const { user, logout } = useAuth();
-  const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'ME';
-  return <aside className={cn(
-    'orbit-sidebar fixed inset-y-0 left-0 z-50 flex w-[236px] flex-col border-r border-border bg-sidebar text-sidebar-text transition-transform duration-200 lg:translate-x-0',
-    open ? 'translate-x-0' : '-translate-x-full',
-  )} data-open={open}>
-    <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-border px-5">
+  const { decision } = useCapabilities();
+  // As a mobile drawer this behaves like a dialog; on desktop it is never "open".
+  const ref = useDialog(open, close);
+  return <aside ref={ref} tabIndex={-1} data-open={open} className="orbit-sidebar fixed inset-y-0 start-0 z-50 flex w-[272px] flex-col border-e border-border bg-sidebar text-sidebar-text outline-none transition-transform duration-200 max-lg:shadow-lift max-lg:data-[open=false]:invisible lg:w-[224px]">
+    <div className="flex h-14 shrink-0 items-center justify-between px-4">
       <Brand />
       <button type="button" className="icon-btn lg:hidden" aria-label={t('closeMenu')} onClick={close}><X size={19} /></button>
     </div>
-    <nav aria-label={t('navigation:main')} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
-      {primaryLinks.map(([label, path, Icon]) => <SidebarLink key={path} label={label} path={path} Icon={Icon} close={close} />)}
-      <div className="mx-3 my-4 border-t border-border" />
-      <p className="px-3 pb-2 text-xs font-semibold text-sidebar-muted">{t('workspace')}</p>
-      {secondaryLinks.map(([label, path, Icon]) => <SidebarLink key={path} label={label} path={path} Icon={Icon} close={close} />)}
+    <nav aria-label={t('navigation:main')} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+      {visibleGroups(decision).map((group) => <div key={group.key} className="mt-4 first:mt-1">
+        {group.key !== 'home' && <p className="px-2.5 pb-1 text-xs font-medium text-sidebar-muted">{t(`navigation:groups.${group.key}`)}</p>}
+        <div className="space-y-0.5">{group.links.map((link) => <SidebarLink key={link.key} link={link} close={close} />)}</div>
+      </div>)}
     </nav>
-    <div className="shrink-0 border-t border-border p-3">
-      <SidebarLink label="Settings" path="/panel/settings" Icon={Settings} close={close} />
-      <div className="mt-2 flex items-center gap-2 border-t border-border px-2 pt-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-text">{initials}</span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{user?.fullName || _t('navigation:ui.orbitUser')}</span><span dir="ltr" className="block truncate text-[11px] text-sidebar-muted">{user?.phone || user?.email}</span></span>
-        <button type="button" className="icon-btn shrink-0" onClick={logout} aria-label={t('logout')} title={t('logout')}><LogOut size={16} /></button>
-      </div>
-    </div>
+    <div className="shrink-0 border-t border-border p-2"><SidebarLink link={settingsLink} close={close} /></div>
   </aside>;
 }
 
-function Header({ openMenu, openSearch, openQuickAdd, toggleTheme, darkMode }) {
-  const { t: _t } = useTranslation();
+function AccountMenu({ toggleTheme, darkMode }) {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, access, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [profileOpen, setProfileOpen] = useState(false);
   const initials = user?.fullName?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'ME';
-  useEffect(() => { setProfileOpen(false); }, [location.pathname]);
-  useEffect(() => {
-    if (!profileOpen) return undefined;
-    const closeOnEscape = (event) => { if (event.key === 'Escape') setProfileOpen(false); };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [profileOpen]);
+  return <Menu
+    label={t('navigation:ui.openAccountMenu')}
+    className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-bold text-primary-text max-sm:h-9 max-sm:w-9"
+    trigger={initials}
+    items={[
+      { label: t('settings'), icon: Settings, onSelect: () => navigate('/panel/settings') },
+      access?.planType === 'FREE' && { label: t('subscribe:explorePlans'), icon: Sparkles, onSelect: () => navigate('/subscribe') },
+      { label: t('gettingStarted'), icon: CircleHelp, onSelect: () => navigate('/onboarding') },
+      { label: t(darkMode ? 'navigation:ui.lightMode' : 'navigation:ui.darkMode'), icon: darkMode ? Sun : Moon, onSelect: toggleTheme },
+      { separator: 'session' },
+      { label: t('logout'), icon: LogOut, onSelect: logout },
+    ]}
+  >{() => <div className="mb-1 space-y-2.5 border-b border-border px-2.5 pb-3 pt-2">
+    <div><p className="truncate text-[13px] font-semibold">{user?.fullName || t('navigation:ui.orbitUser')}</p><p className="truncate text-xs text-muted"><bdi dir="ltr">{user?.phone || user?.email}</bdi></p></div>
+    <LanguageSelector />
+  </div>}</Menu>;
+}
+
+function Header({ openSearch, openQuickAdd, toggleTheme, darkMode, quickAccess }) {
+  const { t } = useTranslation();
   return <header className="sticky top-0 z-30 border-b border-border bg-surface">
-    <div className="mx-auto flex h-16 max-w-[1480px] items-center gap-3 px-4 sm:px-6 lg:h-[72px] lg:px-8">
-      <button type="button" className="icon-btn lg:hidden" aria-label={t('openMenu')} onClick={openMenu}><Menu size={20} /></button>
-      <button type="button" onClick={openSearch} className="flex h-11 min-w-0 max-w-[480px] flex-1 items-center gap-3 rounded-[var(--orbit-control-radius)] border border-border bg-surface px-3 text-start text-sm text-muted hover:border-primary/40">
-        <Search size={18} className="shrink-0" /><span className="truncate">{t('search')}</span>
-        <span className="ms-auto hidden shrink-0 items-center gap-1 rounded-md border border-border bg-surface-alt px-1.5 py-1 text-[11px] sm:flex"><Command size={11} /> K</span>
-      </button>
-      <div className="orbit-header-actions ms-auto flex items-center gap-1 sm:gap-2">
-        <LanguageSelector className="shrink-0" />
-        <button type="button" className="icon-btn hidden sm:inline-flex" aria-label={t('quickAdd')} title={t('quickAdd')} onClick={openQuickAdd}><Plus size={19} /></button>
-        <button type="button" className="icon-btn" aria-label={t('notifications')} title={t('notifications')} onClick={() => navigate('/panel/reminders')}><Bell size={19} /></button>
+    <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-2 px-4 sm:px-6">
+      <div className="lg:hidden"><Brand /></div>
+      {quickAccess && <button type="button" onClick={openSearch} aria-label={t('search')} className="flex h-9 items-center gap-2.5 rounded-lg text-sm text-muted hover:bg-hover max-lg:ms-auto max-lg:w-10 max-lg:justify-center lg:w-full lg:max-w-md lg:border lg:border-border lg:bg-surface-alt lg:px-3">
+        <Search size={17} className="shrink-0" /><span className="truncate max-lg:hidden">{t('search')}</span>
+        <kbd className="ms-auto flex items-center gap-0.5 font-sans text-xs text-muted max-lg:hidden" dir="ltr"><Command size={11} />K</kbd>
+      </button>}
+      <div className={cn('flex shrink-0 items-center gap-2', quickAccess ? 'lg:ms-auto' : 'ms-auto')}>
         <TelegramControl />
-        <div className="relative">
-          <button type="button" className="grid h-9 w-9 place-items-center rounded-full bg-primary text-xs font-bold text-primary-text" aria-label={_t('navigation:ui.openAccountMenu')} aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}>{initials}</button>
-          {profileOpen && <div role="menu" className="orbit-profile-menu absolute right-0 top-11 z-50 w-52 rounded-[var(--orbit-radius)] border border-border bg-surface p-1.5 shadow-lift">
-            <p className="truncate border-b border-border px-2 py-2 text-xs font-semibold">{user?.fullName || user?.phone || user?.email}</p>
-            <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-start text-sm hover:bg-hover" onClick={() => { navigate('/panel/settings'); setProfileOpen(false); }}><Settings size={16} />{' '}{_t('common:settings')}</button>
-            <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-start text-sm hover:bg-hover" onClick={() => { toggleTheme(); setProfileOpen(false); }}>{darkMode ? <Sun size={16} /> : <Moon size={16} />} {darkMode ? _t('navigation:ui.lightMode') : _t('navigation:ui.darkMode')}</button>
-          </div>}
-        </div>
+        {quickAccess && <button type="button" className="btn-secondary max-sm:hidden" onClick={openQuickAdd}><Plus size={16} />{t('quickAdd')}</button>}
+        <AccountMenu toggleTheme={toggleTheme} darkMode={darkMode} />
       </div>
     </div>
   </header>;
 }
 
-function MobileNav({ openMenu, openQuickAdd }) {
+function MobileNav({ openMenu, openQuickAdd, quickAccess }) {
   const { t } = useTranslation();
-  const location = useLocation();
-  const items = [['Home', '/panel', Gauge], ['Tasks', '/panel/tasks', CalendarCheck2], ['Money', '/panel/money/transactions', WalletCards]];
-  const moreActive = location.pathname !== '/panel' && location.pathname !== '/panel/tasks' && !location.pathname.startsWith('/panel/money/');
-  return <nav aria-label={t('navigation:mobile')} className="fixed inset-x-0 bottom-0 z-40 grid h-[68px] grid-cols-5 border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
-    {items.slice(0, 2).map(([label, path, Icon]) => <NavLink key={path} to={path} end={path === '/panel'} className={({ isActive }) => cn('flex flex-col items-center justify-center gap-1 text-[11px] font-medium', isActive ? 'text-primary' : 'text-muted')}><Icon size={20} />{t(`navigation:${label.toLowerCase()}`)}</NavLink>)}
-    <button type="button" className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-primary" onClick={openQuickAdd} aria-label={t('quickAdd')}><span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-primary-text"><Plus size={22} /></span>{t('add')}</button>
-    {items.slice(2).map(([label, path, Icon]) => <NavLink key={path} to={path} className={({ isActive }) => cn('flex flex-col items-center justify-center gap-1 text-[11px] font-medium', isActive || location.pathname.startsWith('/panel/money/') ? 'text-primary' : 'text-muted')}><Icon size={20} />{t(`navigation:${label.toLowerCase()}`)}</NavLink>)}
-    <button type="button" className={cn('flex flex-col items-center justify-center gap-1 text-[11px] font-medium', moreActive ? 'text-primary' : 'text-muted')} onClick={openMenu}><Menu size={20} />{t('more')}</button>
+  const { pathname } = useLocation();
+  const { decision } = useCapabilities();
+  const transactions = resolveLink(navigationGroups.find((group) => group.key === 'finances').links[0], decision);
+  const item = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium';
+  const state = (active) => cn(item, active ? 'text-primary' : 'text-muted');
+  const money = transactions.paths.includes(pathname);
+  return <nav aria-label={t('navigation:mobile')} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <div className="flex h-16 items-stretch">
+      <NavLink to="/panel" end className={({ isActive }) => state(isActive)}><House size={20} />{t('navigation:home')}</NavLink>
+      <NavLink to="/panel/tasks" className={({ isActive }) => state(isActive)}><CalendarCheck2 size={20} />{t('navigation:tasks')}</NavLink>
+      {quickAccess && <button type="button" className={item} onClick={openQuickAdd} aria-label={t('quickAdd')}><span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-primary-text"><Plus size={22} /></span></button>}
+      <Link to={transactions.path} aria-current={money ? 'page' : undefined} className={state(money)}><WalletCards size={20} />{t('navigation:money')}</Link>
+      <button type="button" className={state(!money && !['/panel', '/panel/tasks'].includes(pathname))} onClick={openMenu}><MenuIcon size={20} />{t('more')}</button>
+    </div>
   </nav>;
 }
 
 export function Layout() {
-  const { t: _t } = useTranslation();
+  const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
-  const { setQuickAddOpen, darkMode, setSettings } = useApp();
+  const { setQuickAddOpen, darkMode, setSettings, toast } = useApp();
   const { allowed } = useCapabilities();
-  const location = useLocation();
-  const outlet = useOutlet();
+  const { pathname } = useLocation();
+  const quickAccess = allowed('quick-access');
+  const key = pageKey(pathname);
 
-  useEffect(() => { setMenu(false); }, [location.pathname]);
+  useEffect(() => { setMenu(false); }, [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [key]);
   useEffect(() => {
     const handler = (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && allowed('quick-access')) { event.preventDefault(); setSearch(true); }
-      const activeTag = document.activeElement?.tagName;
-      if (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'n' && allowed('quick-access') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) { event.preventDefault(); setQuickAddOpen(true); }
+      if (!quickAccess || event.defaultPrevented || event.altKey) return;
+      const key = event.key?.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && key === 'k') { event.preventDefault(); setSearch(true); return; }
+      if (event.ctrlKey || event.metaKey || key !== 'n') return;
+      const target = document.activeElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable || document.querySelector('[role="dialog"],[role="menu"]')) return;
+      event.preventDefault(); setQuickAddOpen(true);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [setQuickAddOpen, allowed]);
+  }, [setQuickAddOpen, quickAccess]);
 
   const toggleTheme = async () => {
     const mode = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
     try { const response = await api.patch('/settings', { appearance: { mode } }); setSettings(response.data); }
-    catch { /* The persisted setting remains authoritative if the shortcut cannot be saved. */ }
+    catch (error) { toast(error.message, 'error'); }
   };
 
   return <div data-orbit-panel-root className="min-h-screen bg-canvas">
+    <a href="#panel-content" className="btn-primary fixed start-4 top-2 z-[95] -translate-y-20 focus:translate-y-0">{t('common:panel.skipToContent')}</a>
     <Sidebar open={menu} close={() => setMenu(false)} />
-    {menu && <button type="button" aria-label={_t('common:closeMenu')} className="fixed inset-0 z-40 bg-text/40 lg:hidden" onClick={() => setMenu(false)} />}
-    <div className="orbit-panel-content min-w-0 lg:pl-[236px]">
-      <Header openMenu={() => setMenu(true)} openSearch={() => { if (allowed('quick-access')) setSearch(true); }} openQuickAdd={() => { if (allowed('quick-access')) setQuickAddOpen(true); }} toggleTheme={toggleTheme} darkMode={darkMode} />
-      <main className="mx-auto max-w-[1480px] px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8">
-        <AnimatePresence mode="wait" initial={false}><AnimatedPage key={location.pathname}>{outlet}</AnimatedPage></AnimatePresence>
+    {menu && <div aria-hidden="true" className="fixed inset-0 z-[45] bg-black/45 lg:hidden" onClick={() => setMenu(false)} />}
+    <div className="min-w-0 lg:ps-[224px]">
+      <Header quickAccess={quickAccess} openSearch={() => setSearch(true)} openQuickAdd={() => setQuickAddOpen(true)} toggleTheme={toggleTheme} darkMode={darkMode} />
+      <main id="panel-content" className="mx-auto max-w-[1200px] px-4 pb-28 pt-5 sm:px-6 lg:pb-12 lg:pt-6">
+        <div key={key} className="page-enter"><Suspense fallback={<SkeletonPage />}><Outlet /></Suspense></div>
       </main>
     </div>
-    <MobileNav openMenu={() => setMenu(true)} openQuickAdd={() => { if (allowed('quick-access')) setQuickAddOpen(true); }} />
+    <MobileNav quickAccess={quickAccess} openMenu={() => setMenu(true)} openQuickAdd={() => setQuickAddOpen(true)} />
     <QuickAdd />
     <SearchPalette open={search} onClose={() => setSearch(false)} />
     <TelegramConnectionDialog />

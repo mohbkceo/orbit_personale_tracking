@@ -1,405 +1,133 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowDownLeft,
-  ArrowLeftRight,
-  ArrowUpRight,
-  Download,
-  Plus,
-  ReceiptText,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Archive, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChartColumn, Download, Plus, ReceiptText } from 'lucide-react';
 import { endpoints } from '../api/client.js';
 import { useApp } from '../context/useApp.js';
-import { useData } from '../hooks/useData.js';
-import { cn, displayValue, formatDate, formatMoney, todayInput } from '../utils/format.js';
-import { EmptyState, Modal, Money, PageHeader, Spinner, StatusBadge } from '../components/ui.jsx';
-import { AnimatedList } from '../animations/AnimatedList.jsx';
-import { AnimatedNumber } from '../animations/AnimatedNumber.jsx';
+import { useCapabilities } from '../context/CapabilitiesContext.js';
+import { useConfirm } from '../context/ConfirmContext.js';
+import { useDebounced } from '../hooks/useDebounced.js';
+import { usePaged } from '../hooks/usePaged.js';
+import { categoryName, cn, formatDay, formatMoney, localDayKey } from '../utils/format.js';
+import { TransactionForm } from '../components/forms/TransactionForm.jsx';
+import { Menu } from '../components/Menu.jsx';
+import { EmptyState, ErrorState, Modal, Money, PageHeader, SearchField, SkeletonRows, Spinner, Tabs } from '../components/ui.jsx';
 
-function TransactionForm({ open, onClose, mode, onSaved }) {
-  const { t: _t } = useTranslation();
-  const { settings, toast, reward } = useApp();
-  const [accounts, setAccounts] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    type: mode === 'all' ? 'expense' : mode,
-    amount: '',
-    description: '',
-    accountId: '',
-    destinationAccountId: '',
-    category: 'Other',
-    date: todayInput(),
-    notes: '',
-  });
-  useEffect(() => {
-    if (open)
-      endpoints.list('accounts').then((r) => {
-        setAccounts(r.data);
-        setForm((v) => ({
-          ...v,
-          accountId: v.accountId || r.data[0]?._id || '',
-          destinationAccountId: v.destinationAccountId || r.data[1]?._id || '',
-        }));
-      });
-  }, [open]);
-  const set = (key) => (e) => setForm((v) => ({ ...v, [key]: e.target.value }));
-  const transfer = ['transfer', 'savings_contribution', 'savings_withdrawal'].includes(form.type);
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await endpoints.create('transactions', {
-        ...form,
-        destinationAccountId: transfer ? form.destinationAccountId : null,
-      });
-      toast(_t('finance:ui.transactionRecorded'));
-      if (form.type === 'income') reward('INCOME_RECORDED');
-      if (form.type === 'expense') reward('EXPENSE_RECORDED');
-      if (form.type === 'savings_contribution') reward('SAVINGS_CONTRIBUTED');
-      onSaved();
-      onClose();
-    } catch (error) {
-      toast(error.message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={_t('finance:ui.recordTransaction')}
-      description={_t('finance:ui.balancesUpdateFromThisLedgerAutomatically')}
-    >
-      <form className="space-y-4" onSubmit={submit}>
-        <label>
-          <span className="label">{_t('finance:ui.type')}</span>
-          <select className="field" value={form.type} onChange={set('type')}>
-            <option value="expense">{_t('finance:ui.expense')}</option>
-            <option value="income">{_t('navigation:income')}</option>
-            <option value="transfer">{_t('finance:ui.transfer')}</option>
-            <option value="savings_contribution">{_t('finance:ui.savingsContribution')}</option>
-            <option value="savings_withdrawal">{_t('finance:ui.savingsWithdrawal')}</option>
-            <option value="adjustment">{_t('finance:ui.balanceAdjustment')}</option>
-          </select>
-        </label>
-        <label>
-          <span className="label">{_t('finance:ui.amount')}</span>
-          <input
-            required
-            autoFocus
-            type="number"
-            min="0.01"
-            step="0.01"
-            className="field text-lg font-bold"
-            value={form.amount}
-            onChange={set('amount')}
-            placeholder="0"
-          />
-        </label>
-        <label>
-          <span className="label">{_t('finance:ui.description')}</span>
-          <input
-            required
-            className="field"
-            value={form.description}
-            onChange={set('description')}
-            placeholder={_t('finance:ui.whatIsThisFor')}
-          />
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            <span className="label">
-              {transfer ? _t('finance:ui.fromAccount') : _t('common:account')}
-            </span>
-            <select required className="field" value={form.accountId} onChange={set('accountId')}>
-              {accounts.map((a) => (
-                <option key={a._id} value={a._id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {transfer ? (
-            <label>
-              <span className="label">{_t('finance:ui.toAccount')}</span>
-              <select
-                required
-                className="field"
-                value={form.destinationAccountId}
-                onChange={set('destinationAccountId')}
-              >
-                {accounts.map((a) => (
-                  <option key={a._id} value={a._id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              <span className="label">{_t('finance:ui.date')}</span>
-              <input type="date" className="field" value={form.date} onChange={set('date')} />
-            </label>
-          )}
-        </div>
-        <label>
-          <span className="label">{_t('finance:ui.category')}</span>
-          <input
-            className="field"
-            list="transaction-categories"
-            value={form.category}
-            onChange={set('category')}
-          />
-          <datalist id="transaction-categories">
-            {[...(settings.expenseCategories || []), ...(settings.incomeCategories || [])].map(
-              (v) => (
-                <option key={v} value={v} />
-              ),
-            )}
-          </datalist>
-        </label>
-        <label>
-          <span className="label">
-            {_t('navigation:notes')}{' '}
-            <span className="normal-case tracking-normal text-muted">
-              {_t('finance:ui.optional')}
-            </span>
-          </span>
-          <textarea
-            className="field h-auto py-3"
-            rows="2"
-            value={form.notes}
-            onChange={set('notes')}
-          />
-        </label>
-        <button disabled={busy} className="btn-primary w-full">
-          {busy ? _t('finance:ui.recording') : _t('finance:ui.recordTransaction')}
-        </button>
-      </form>
-    </Modal>
-  );
-}
+// The chart library only loads for people who open the insights.
+const Insights = lazy(() => import('../components/MoneyInsights.jsx'));
+const inflow = ['income', 'debt_payment_in'];
+const outflow = ['expense', 'debt_payment_out'];
+const modes = [['all', 'transactions', '/panel/money/transactions'], ['expense', 'expenses', '/panel/money/expenses'], ['income', 'income', '/panel/money/income']];
 
 export default function Transactions({ mode = 'all' }) {
-  const { t: _t } = useTranslation();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const { settings, toast } = useApp();
-  const [query, setQuery] = useState('');
+  const { allowed } = useCapabilities();
+  const confirm = useConfirm();
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState(params.get('q') || '');
   const [category, setCategory] = useState('');
   const [formOpen, setFormOpen] = useState(false);
-  const loader = useMemo(
-    () => () =>
-      endpoints.list('transactions', {
-        type: mode === 'all' ? undefined : mode,
-        search: query || undefined,
-        category: category || undefined,
-        limit: 100,
-      }),
-    [mode, query, category],
-  );
-  const { data, loading, error, reload } = useData(loader, [loader]);
-  const rows = useMemo(() => data?.data || [], [data]);
+  const [insights, setInsights] = useState(false);
+  const search = useDebounced(query.trim());
+  const list = usePaged((page) => endpoints.list('transactions', { type: mode === 'all' ? undefined : mode, search: search || undefined, category: category || undefined, limit: 50, page }), JSON.stringify([mode, search, category]));
+  const items = list.items || [];
   const currency = settings.defaultCurrency || 'DZD';
-  const totals = useMemo(
-    () =>
-      rows.reduce(
-        (value, item) => {
-          if (['income', 'debt_payment_in'].includes(item.type)) value.in += item.amount;
-          if (['expense', 'debt_payment_out'].includes(item.type)) value.out += item.amount;
-          return value;
-        },
-        { in: 0, out: 0 },
-      ),
-    [rows],
-  );
-  async function remove(item) {
-    if (!window.confirm(_t('common:dynamic.archiveNamed', { name: item.description }))) return;
+  const tabs = modes.filter(([, feature]) => allowed(feature));
+  const filtered = Boolean(search || category);
+  const categories = [...new Set([...(mode === 'income' ? [] : settings.expenseCategories || []), ...(mode === 'expense' ? [] : settings.incomeCategories || [])])];
+  // Creating goes through the transactions endpoint, which also checks each type.
+  const types = ['expense', 'income', 'transfer', 'savings_contribution', 'savings_withdrawal', 'adjustment'].filter((type) => type === 'expense' ? allowed('expenses') : type === 'income' ? allowed('income') : true);
+  const canAdd = allowed('transactions') && allowed('accounts');
+  const days = [];
+  for (const item of items) {
+    const day = localDayKey(item.date);
+    if (days.at(-1)?.day !== day) days.push({ day, rows: [] });
+    days.at(-1).rows.push(item);
+  }
+  const total = (types) => items.reduce((sum, item) => types.includes(item.type) ? sum + item.amount : sum, 0);
+  async function archive(item) {
+    if (!(await confirm({ title: t('finance:panel.archiveTransaction'), message: t('common:dynamic.archiveNamed', { name: item.description }), action: t('common:panel.archive') }))) return;
     try {
       await endpoints.remove('transactions', item._id);
-      toast(_t('finance:ui.transactionArchived'));
-      reload();
-    } catch (err) {
-      toast(err.message, 'error');
+      toast(t('finance:ui.transactionArchived'));
+      list.reload();
+    } catch (error) {
+      toast(error.message, 'error');
     }
   }
-  const exportUrl = `/api/export/transactions?format=csv`;
+  const changeQuery = (value) => {
+    setQuery(value);
+    if (params.has('q')) setParams({}, { replace: true });
+  };
   return (
     <>
       <PageHeader
-        eyebrow={_t('finance:title')}
-        title={_t(`finance:modes.${mode}.title`)}
-        description={_t(`finance:modes.${mode}.description`)}
+        title={t('navigation:transactions')}
         actions={
           <>
-            <a href={exportUrl} className="btn-secondary hidden sm:inline-flex">
-              <Download size={16} />
-              CSV
-            </a>
-            <button className="btn-primary" onClick={() => setFormOpen(true)}>
-              <Plus size={17} />
-              {_t('common:add')}
-            </button>
+            {allowed('dashboard') && <button type="button" className="btn-secondary" aria-expanded={insights} onClick={() => setInsights(!insights)}><ChartColumn size={16} />{t('finance:panel.insights')}</button>}
+            {allowed('export-data') && <a href="/api/export/transactions?format=csv" className="btn-secondary max-sm:hidden"><Download size={16} />{t('finance:panel.export')}</a>}
+            {canAdd && <button type="button" className="btn-primary" onClick={() => setFormOpen(true)}><Plus size={16} />{t('finance:panel.record')}</button>}
           </>
         }
       />
-      <section className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="panel-flat p-4">
-          <p className="text-xs font-medium text-muted">{_t('finance:ui.visibleInflow')}</p>
-          <span className="mt-2 block font-display text-xl font-bold text-success">
-            <AnimatedNumber value={totals.in} format={(value) => formatMoney(value, currency)} />
-          </span>
+      {insights && <div className="mb-4"><Suspense fallback={<div className="panel"><Spinner /></div>}><Insights currency={currency} /></Suspense></div>}
+      <section className="panel" aria-busy={list.refreshing}>
+        <div className="flex flex-col gap-2 border-b border-border p-2 lg:flex-row lg:items-center lg:justify-between">
+          {tabs.length > 1 ? <Tabs label={t('navigation:transactions')} value={mode} onChange={(id) => { setCategory(''); navigate(modes.find(([value]) => value === id)[2]); }} options={tabs.map(([id]) => [id, t(`finance:panel.modes.${id}`)])} /> : <span />}
+          <div className="flex min-w-0 gap-2">
+            <SearchField className="flex-1 lg:w-60" value={query} onChange={changeQuery} label={t('finance:panel.search')} />
+            <select className="field !w-auto max-w-[45%]" aria-label={t('finance:ui.category')} value={category} onChange={(event) => setCategory(event.target.value)}>
+              <option value="">{t('finance:ui.allCategories')}</option>
+              {categories.map((value) => <option key={value} value={value}>{categoryName(value)}</option>)}
+            </select>
+          </div>
         </div>
-        <div className="panel-flat p-4">
-          <p className="text-xs font-medium text-muted">{_t('finance:ui.visibleOutflow')}</p>
-          <Money
-            value={totals.out}
-            currency={currency}
-            className="mt-2 block font-display text-xl font-bold text-danger"
-          />
-        </div>
-        <div className="panel-flat p-4">
-          <p className="text-xs font-medium text-muted">{_t('finance:ui.difference')}</p>
-          <Money
-            value={totals.in - totals.out}
-            currency={currency}
-            signed
-            className="mt-2 block font-display text-xl font-bold"
-          />
-        </div>
-      </section>
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute start-3.5 top-3 text-muted" size={17} />
-          <input
-            className="field ps-10"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={_t('finance:ui.searchDescriptionOrCategory')}
-          />
-        </div>
-        <select
-          className="field sm:w-48"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          <option value="">{_t('finance:ui.allCategories')}</option>
-          {[...(settings.expenseCategories || []), ...(settings.incomeCategories || [])]
-            .filter((v, i, arr) => arr.indexOf(v) === i)
-            .map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-        </select>
-      </div>
-      <section className="panel overflow-hidden">
-        <div className="hidden grid-cols-[1fr_150px_130px_130px_50px] border-b border-border bg-surface-alt px-5 py-3 text-[10px] font-bold uppercase tracking-[.12em] text-muted md:grid">
-          <span>{_t('finance:ui.description')}</span>
-          <span>{_t('common:account')}</span>
-          <span>{_t('finance:ui.date')}</span>
-          <span className="text-end">{_t('finance:ui.amount')}</span>
-          <span />
-        </div>
-        {loading ? (
-          <Spinner />
-        ) : error ? (
-          <EmptyState
-            icon={ReceiptText}
-            title={_t('finance:ui.couldNotLoadTheLedger')}
-            description={error}
-            action={
-              <button className="btn-primary" onClick={reload}>
-                {_t('finance:ui.tryAgain')}
-              </button>
-            }
-          />
-        ) : (
-          <>
-            {rows.length === 0 && (
-              <EmptyState
-                icon={ReceiptText}
-                title={_t('finance:ui.noMatchingTransactions')}
-                description={_t('finance:ui.recordAMoneyMovementToBeginYourLedger')}
-                action={
-                  <button className="btn-primary" onClick={() => setFormOpen(true)}>
-                    {_t('finance:ui.recordTransaction')}
-                  </button>
-                }
-              />
-            )}
-            <AnimatedList
-              items={rows}
-              renderItem={(item) => {
-                const positive = ['income', 'debt_payment_in'].includes(item.type);
-                const transfer = [
-                  'transfer',
-                  'savings_contribution',
-                  'savings_withdrawal',
-                ].includes(item.type);
-                const Icon = transfer ? ArrowLeftRight : positive ? ArrowUpRight : ArrowDownLeft;
-                return (
-                  <article
-                    key={item._id}
-                    className="group grid gap-3 border-b border-border px-4 py-4 last:border-0  md:grid-cols-[1fr_150px_130px_130px_50px] md:items-center md:px-5"
-                  >
-                    <div className="flex min-w-0 gap-3">
-                      <span
-                        className={cn(
-                          'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-                          positive
-                            ? 'bg-success/10 text-success '
-                            : transfer
-                              ? 'bg-surface-alt text-primary '
-                              : 'bg-danger/10 text-danger ',
-                        )}
-                      >
-                        <Icon size={17} />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{item.description}</p>
-                        <div className="mt-1 flex items-center gap-2">
-                          <StatusBadge>{item.category}</StatusBadge>
-                          <span className="text-[10px] capitalize text-muted">
-                            {displayValue(item.type)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <p className="truncate text-xs text-muted">
-                      {item.accountId?.name}
-                      {item.destinationAccountId ? <> <span aria-hidden="true">→</span> {item.destinationAccountId.name}</> : ''}
-                    </p>
-                    <p className="text-xs text-muted">{formatDate(item.date)}</p>
-                    <p
-                      className={cn(
-                        'text-end text-sm font-bold',
-                        positive && 'text-success',
-                        !positive && !transfer && 'text-danger',
-                      )}
-                    >
-                      {positive ? '+' : transfer ? '' : '−'}
-                      {formatMoney(item.amount, currency)}
-                    </p>
-                    <button
-                      className="icon-btn opacity-50 group-hover:opacity-100"
-                      aria-label={_t('common:delete')}
-                      onClick={() => remove(item)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </article>
-                );
-              }}
-            />
-          </>
+        {items.length > 0 && (
+          <p className="flex flex-wrap gap-x-5 gap-y-1 border-b border-border px-4 py-2.5 text-xs text-muted">
+            {mode !== 'expense' && <span>{t('finance:panel.totalIn')} <Money value={total(inflow)} currency={currency} className="font-semibold text-success" /></span>}
+            {mode !== 'income' && <span>{t('finance:panel.totalOut')} <Money value={total(outflow)} currency={currency} className="font-semibold text-text" /></span>}
+            {mode === 'all' && <span>{t('dashboard:ui.net')} <Money value={total(inflow) - total(outflow)} currency={currency} className="font-semibold text-text" /></span>}
+            {list.hasMore && <span>{t('finance:panel.shownOnly')}</span>}
+          </p>
         )}
+        {list.loading ? <SkeletonRows rows={7} /> : list.error && !list.items ? (
+          <ErrorState icon={ReceiptText} title={t('finance:ui.couldNotLoadTheLedger')} error={list.error} onRetry={list.reload} />
+        ) : !items.length ? (
+          <EmptyState icon={ReceiptText} title={t(filtered ? 'finance:ui.noMatchingTransactions' : 'dashboard:ui.noTransactionsYet')} description={filtered ? undefined : t('finance:ui.recordAMoneyMovementToBeginYourLedger')} action={!filtered && canAdd && <button type="button" className="btn-primary" onClick={() => setFormOpen(true)}>{t('finance:panel.record')}</button>} />
+        ) : (
+          <div className={cn('transition-opacity', list.refreshing && 'opacity-60')}>
+            {days.map(({ day, rows }) => (
+              <section key={day}>
+                <h2 className="border-b border-border bg-surface-alt px-4 py-1.5 text-xs font-semibold text-muted">{formatDay(day)}</h2>
+                {rows.map((item) => {
+                  const positive = inflow.includes(item.type);
+                  const transfer = !positive && !outflow.includes(item.type);
+                  const Icon = transfer ? ArrowLeftRight : positive ? ArrowDownLeft : ArrowUpRight;
+                  const account = [item.accountId?.name, item.destinationAccountId?.name].filter(Boolean);
+                  return (
+                    <div key={item._id} className="list-row">
+                      <Icon size={17} aria-label={t(`common:values.${item.type}`)} className={cn('shrink-0', positive ? 'text-success' : 'text-muted')} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{item.description}</p>
+                        <p className="truncate text-xs text-muted">{categoryName(item.category)}{account.length > 0 && <> · {account[0]}{account[1] && <> <span aria-hidden="true" className="rtl-flip inline-block">→</span> {account[1]}</>}</>}</p>
+                      </div>
+                      <p className={cn('shrink-0 text-sm font-semibold tabular-nums', positive && 'text-success')}>{positive ? '+' : transfer ? '' : '−'}{formatMoney(item.amount, item.accountId?.currency || currency)}</p>
+                      <Menu label={t('common:panel.actionsFor', { name: item.description })} items={[{ label: t('common:panel.archive'), icon: Archive, danger: true, onSelect: () => archive(item) }]} />
+                    </div>
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+        )}
+        {list.hasMore && <div className="border-t border-border p-3 text-center"><button type="button" className="btn-secondary" disabled={list.loadingMore} onClick={list.loadMore}>{t(list.loadingMore ? 'loading' : 'common:panel.loadMore')}</button></div>}
       </section>
-      <TransactionForm
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        onSaved={reload}
-        mode={mode}
-      />
+      <Modal open={formOpen} onClose={() => setFormOpen(false)} title={t('finance:ui.recordTransaction')}>
+        {formOpen && <TransactionForm type={mode === 'all' ? types[0] : mode} types={types} onCancel={() => setFormOpen(false)} onDone={() => { setFormOpen(false); list.reload(); }} />}
+      </Modal>
     </>
   );
 }

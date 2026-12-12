@@ -1,464 +1,250 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useState } from 'react';
+import { BellRing, CalendarSearch, CalendarX2, ListFilter, Settings2, X } from 'lucide-react';
 import { api } from '../api/client.js';
-import { PageHeader, Spinner } from '../components/ui.jsx';
-import { displayValue, formatDateTime, formatNumber } from '../utils/format.js';
+import { useApp } from '../context/useApp.js';
+import { useData } from '../hooks/useData.js';
+import { useDebounced } from '../hooks/useDebounced.js';
+import { usePaged } from '../hooks/usePaged.js';
+import { cn, displayValue, formatDate, formatNumber } from '../utils/format.js';
+import { EmptyState, ErrorState, PageHeader, SearchField, Tabs } from '../components/ui.jsx';
+import { EventCard, EventCardSkeletons } from '../components/events/EventCard.jsx';
+import { EventDetails } from '../components/events/EventDetails.jsx';
+import { NotifyDialog } from '../components/events/EventNotifications.jsx';
+import { eventControls, eventLabel } from '../components/events/eventModel.js';
 
-const lead = (minutes, t) =>
-  minutes % 1440 === 0
-    ? t('events:dayBefore', { count: minutes / 1440 })
-    : minutes % 60 === 0
-      ? t('events:hourBefore', { count: minutes / 60 })
-      : t('events:minutesBefore', { count: minutes });
-const slug = (value, language) => value?.labels?.[language] || value?.labels?.en || value?.labels?.fr || value?.slug || '';
-function EventCard({
-  item,
-  following,
-  canFollow,
-  canCustomize,
-  onNotify,
-  onUnfollow,
-  onCustomize,
-}) {
-  const { t: _t, i18n } = useTranslation();
+const noFilters = { q: '', wilaya: '', category: '', type: '', format: '' };
+const pageSize = 12;
+
+/**
+ * The event shown in the drawer. Cards already hold the full record, so the API is only
+ * asked for links from elsewhere. The last one is remembered: refiltering behind the
+ * drawer, or closing it, must not blank its content.
+ */
+function useEventDetail(id, known) {
+  const [loaded, setLoaded] = useState({ id: null, item: null });
+  const last = useRef(null);
+  if (known) last.current = known;
+  else if (loaded.item && loaded.id === id) last.current = loaded.item;
+  const remembered = last.current?.externalId === id;
+  useEffect(() => {
+    if (!id || remembered) return undefined;
+    let current = true;
+    api.get(`/events/${encodeURIComponent(id)}`).then((response) => { if (current) setLoaded({ id, item: response.data }); }).catch(() => { if (current) setLoaded({ id, item: null }); });
+    return () => { current = false; };
+  }, [id, remembered]);
+  return { detail: !id || remembered ? last.current : null, missing: Boolean(id) && !remembered && loaded.id === id };
+}
+
+function FilterSelect({ name, value, options, onChange }) {
+  const { t, i18n } = useTranslation();
+  // A single choice would not narrow anything.
+  if (!value && (options || []).length < 2) return null;
   return (
-    <article className="panel space-y-3 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="font-display text-lg font-bold">{item.title}</h2>
-          <p className="text-xs text-muted">
-            {item.provider === 'dzevent' ? _t('events:ui.dzEvent') : item.provider} ·{' '}
-            {displayValue(item.scheduleStatus)}
-            {item.orbitVisibility?.status === 'featured' ? _t('events:ui.featured') : ''}
-          </p>
-        </div>
-        <span className="rounded-full bg-selected px-2 py-1 text-xs text-primary">
-          {item.format ? displayValue(item.format) : _t('events:ui.event')}
-        </span>
-      </div>
-      <p className="text-sm">
-        {formatDateTime(item.startsAt)}
-        {item.venue?.name ? ` · ${item.venue.name}` : ''}
-      </p>
-      <p className="text-xs text-muted">
-        {item.wilaya?.names?.[i18n.resolvedLanguage] || item.wilaya?.names?.en || item.wilaya?.slug || _t('events:ui.algeria')} ·{' '}
-        {slug(item.eventType, i18n.resolvedLanguage)} · {item.categories?.map((category) => slug(category, i18n.resolvedLanguage)).filter(Boolean).join(', ')}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {item.providerUrl && (
-          <a
-            className="btn-secondary"
-            href={item.providerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {_t('events:ui.viewEvent')}
-          </a>
-        )}
-        {following ? (
-          <>
-            {canCustomize && (
-              <button className="btn-secondary" type="button" onClick={() => onCustomize(item)}>
-                {_t('events:ui.customize')}
-              </button>
-            )}
-            <button className="btn-secondary" type="button" onClick={() => onUnfollow(item)}>
-              {_t('events:ui.unfollow')}
-            </button>
-          </>
-        ) : (
-          canFollow && (
-            <button className="btn-primary" type="button" onClick={() => onNotify(item)}>
-              {_t('events:ui.notifyMe')}
-            </button>
-          )
-        )}
-      </div>
-    </article>
+    <select className="field min-w-0 max-sm:order-2 max-sm:!w-auto max-sm:flex-[1_1_40%] sm:!w-44" aria-label={t(`events:panel.filters.${name}`)} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{t(`events:panel.filters.${name}All`)}</option>
+      {(options || []).map((option) => <option key={option.slug} value={option.slug}>{name === 'format' ? displayValue(option.slug) : eventLabel(option, i18n.resolvedLanguage)} ({formatNumber(option.count)})</option>)}
+    </select>
   );
 }
+
 export default function Events() {
-  const { t: _t } = useTranslation();
-  const [tab, setTab] = useState('discover');
-  const [items, setItems] = useState(null);
-  const [following, setFollowing] = useState([]);
-  const [preferences, setPreferences] = useState(null);
-  const [filters, setFilters] = useState({ wilaya: '', category: '', type: '', format: '' });
-  const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [custom, setCustom] = useState(false);
-  const [offsets, setOffsets] = useState([]);
-  const [channels, setChannels] = useState([]);
-  const [changeAlerts, setChangeAlerts] = useState({});
-  const [quietPolicy, setQuietPolicy] = useState('move_earlier');
+  const { t } = useTranslation();
+  const app = useApp();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'following' ? 'following' : 'discover');
+  const [filters, setFilters] = useState(noFilters);
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [request, setRequest] = useState(null);
+  const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const [catalog, follows, prefs] = await Promise.all([
-      api.get('/events', {
-        params: {
-          ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
-          page,
-        },
-      }),
-      api.get('/events/following'),
-      api.get('/events/preferences'),
-    ]);
-    setItems(catalog.data);
-    setPagination(catalog.pagination);
-    setFollowing(follows.data);
-    setPreferences(prefs.data);
-  }, [filters, page]);
-  useEffect(() => {
-    load().catch((failure) => setError(failure.message));
-  }, [load]);
-  const followingIds = new Set(following.map((row) => row.externalEventId));
-  const admin = preferences?.effective?.admin;
-  const canFollow =
-    admin?.integration?.enabled &&
-    admin?.reminders?.enabled &&
-    admin?.userControls?.follow !== false;
-  const canTiming =
-    admin?.reminders?.userCanCustomize && admin?.userControls?.reminderTiming !== false;
-  const canChannels = admin?.userControls?.deliveryChannels === true;
-  const canChange = admin?.userControls?.changeAlerts === true && admin?.changes?.enabled;
-  const canQuiet =
-    admin?.userControls?.quietHoursPolicy === true && admin?.quietHours?.userCanOverride;
-  const canCustomize = canTiming || canChannels || canChange || canQuiet;
-  function open(item, edit = false) {
-    const subscription = following.find((row) => row.externalEventId === item.externalId);
-    setSelected({ item, edit });
-    setOffsets(
-      subscription?.reminderOffsetsMinutes || preferences?.effective?.reminderOffsetsMinutes || [],
-    );
-    setChannels(subscription?.deliveryChannels || preferences?.effective?.deliveryChannels || []);
-    setChangeAlerts(subscription?.changeAlerts || preferences?.effective?.changeAlerts || {});
-    setQuietPolicy(
-      subscription?.quietHoursPolicy || preferences?.effective?.quietHoursPolicy || 'move_earlier',
-    );
-    setCustom(edit && canCustomize);
-    setError('');
-  }
-  async function submit() {
-    if (!selected) return;
-    setBusy(true);
+  const openedHere = useRef(false);
+  const working = useRef(false);
+
+  const q = useDebounced(filters.q.trim());
+  const query = { ...filters, q };
+  const active = Object.fromEntries(Object.entries(query).filter(([, value]) => value));
+  // Filters only ever refetch the catalog. Choices, follows and preferences load once.
+  const catalog = usePaged((page) => api.get('/events', { params: { ...active, page, limit: pageSize } }), JSON.stringify(active));
+  const options = useData(() => api.get('/events/filters').then((response) => response.data), 'filters');
+  const follows = useData(() => api.get('/events/following').then((response) => response.data), 'following');
+  const preferences = useData(() => api.get('/events/preferences').then((response) => response.data), 'preferences');
+
+  const effective = preferences.data?.effective;
+  const can = eventControls(effective?.admin);
+  const subscriptions = (follows.data || []).filter((row) => row.event);
+  const subscriptionOf = (item) => subscriptions.find((row) => row.externalEventId === item?.externalId);
+  const now = Date.now();
+  const byStart = (a, b) => new Date(a.event.startsAt) - new Date(b.event.startsAt);
+  const upcoming = subscriptions.filter((row) => new Date(row.event.startsAt).getTime() > now).sort(byStart);
+  const past = subscriptions.filter((row) => new Date(row.event.startsAt).getTime() <= now).sort((a, b) => byStart(b, a));
+
+  // The open event is part of the address, so it can be linked to and Back closes it.
+  const openId = params.get('event');
+  const known = openId && ((catalog.items || []).find((item) => item.externalId === openId) || subscriptions.find((row) => row.externalEventId === openId)?.event);
+  const { detail, missing } = useEventDetail(openId, known);
+
+  const items = catalog.items || [];
+  const filtered = Object.keys(active).length > 0;
+  const hiddenFilters = ['type', 'format'].filter((key) => filters[key]).length;
+  const featured = filtered ? [] : items.filter((item) => item.orbitVisibility?.status === 'featured');
+  const rest = filtered ? items : items.filter((item) => item.orbitVisibility?.status !== 'featured');
+  const setFilter = (key) => (value) => setFilters((current) => ({ ...current, [key]: value }));
+
+  const openDetails = (item) => {
+    openedHere.current = true;
+    setParams((current) => { const next = new URLSearchParams(current); next.set('event', item.externalId); return next; });
+  };
+  const closeDetails = () => {
+    if (openedHere.current) { openedHere.current = false; navigate(-1); return; }
+    setParams((current) => { const next = new URLSearchParams(current); next.delete('event'); return next; }, { replace: true });
+  };
+  const ask = (item, edit = false) => { setError(''); setRequest((current) => ({ id: (current?.id || 0) + 1, open: true, item, edit, subscription: edit ? subscriptionOf(item) : null })); };
+  const dismiss = () => { setRequest((current) => ({ ...current, open: false })); setError(''); };
+
+  /** Run one change at a time; the interface only updates after the server has accepted it. */
+  async function change(item, send) {
+    if (working.current) return false;
+    working.current = true;
+    setBusy(item.externalId);
     setError('');
     try {
-      const payload = custom
-        ? {
-            ...(canTiming ? { defaultReminderOffsetsMinutes: offsets.map(Number) } : {}),
-            ...(canChannels ? { deliveryChannels: channels } : {}),
-            ...(canChange ? { changeAlerts } : {}),
-            ...(canQuiet ? { quietHoursPolicy: quietPolicy } : {}),
-          }
-        : {};
-      if (selected.edit) await api.patch(`/events/${selected.item.externalId}/follow`, payload);
-      else await api.post(`/events/${selected.item.externalId}/follow`, payload);
-      setSelected(null);
-      await load();
+      const response = await send();
+      if (!(await follows.reload()) && response.data?.externalEventId) {
+        // Saved, but the list could not be refreshed: show what the server returned.
+        follows.setData((rows) => [...(rows || []).filter((row) => row.externalEventId !== item.externalId), ...(response.data.status === 'active' ? [{ ...response.data, event: item }] : [])]);
+      }
+      return true;
     } catch (failure) {
       setError(failure.message);
+      return false;
     } finally {
-      setBusy(false);
+      working.current = false;
+      setBusy(null);
     }
+  }
+  async function submit(payload) {
+    const { item, edit } = request;
+    const path = `/events/${item.externalId}/follow`;
+    if (!(await change(item, () => edit ? api.patch(path, payload) : api.post(path, payload)))) return;
+    dismiss();
+    app?.toast(t(edit ? 'events:panel.saved' : 'events:panel.followed'));
   }
   async function unfollow(item) {
-    setBusy(true);
-    setError('');
-    try {
-      await api.delete(`/events/${item.externalId}/follow`);
-      await load();
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setBusy(false);
-    }
+    const previous = subscriptionOf(item);
+    const path = `/events/${item.externalId}/follow`;
+    if (!(await change(item, () => api.delete(path)))) return;
+    const restore = {
+      ...(can.timing && previous?.reminderOffsetsMinutes?.length ? { defaultReminderOffsetsMinutes: previous.reminderOffsetsMinutes } : {}),
+      ...(can.channels && previous?.deliveryChannels?.length ? { deliveryChannels: previous.deliveryChannels } : {}),
+    };
+    app?.toast(t('events:panel.unfollowed'), 'success', new Date(item.startsAt) > new Date() ? { label: t('common:panel.undo'), onSelect: () => change(item, () => api.post(path, restore)) } : null);
   }
+
+  const card = (item, index, extra) => (
+    <EventCard key={item._id} item={item} following={Boolean(subscriptionOf(item))} can={can} busy={busy === item.externalId} eager={index < 3} tagged={filtered} onOpen={openDetails} onNotify={ask} onUnfollow={unfollow} onCustomize={(value) => ask(value, true)} {...extra} />
+  );
   return (
-    <div className="space-y-5">
+    <>
       <PageHeader
-        title={_t('events:title')}
-        description={_t('events:ui.discoverAlgerianEventsAndFollowOnlyTheOnesYouChoose')}
+        title={t('events:title')}
+        description={t('events:panel.intro')}
+        actions={<Link to="/panel/settings?tab=events" aria-label={t('events:panel.preferences')} className="btn-secondary max-sm:!w-11 max-sm:!px-0"><Settings2 size={16} /><span className="max-sm:hidden">{t('events:panel.preferences')}</span></Link>}
       />
-      {error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button
-          className={tab === 'discover' ? 'btn-primary' : 'btn-secondary'}
-          onClick={() => setTab('discover')}
-        >
-          {_t('events:ui.discover')}
-        </button>
-        <button
-          className={tab === 'following' ? 'btn-primary' : 'btn-secondary'}
-          onClick={() => setTab('following')}
-        >
-          {_t('events:followingCount', { count: formatNumber(following.length) })}
-        </button>
-      </div>
+      <Tabs className="mb-3" label={t('events:title')} value={tab} onChange={setTab} options={[['discover', t('events:ui.discover')], ['following', t('events:panel.following'), formatNumber(upcoming.length)]]} />
+      {error && !request?.open && <div role="alert" className="banner banner-danger mb-4"><span className="flex-1">{error}</span><button type="button" aria-label={t('close')} onClick={() => setError('')}><X size={16} /></button></div>}
+
       {tab === 'discover' && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            ['wilaya', admin?.catalog?.allowedWilayas],
-            ['category', admin?.catalog?.allowedCategories],
-            ['type', admin?.catalog?.allowedTypes],
-          ].map(([key, allowed]) =>
-            allowed?.length ? (
-              <select
-                key={key}
-                className="field"
-                aria-label={_t(`events:filters.${key}.label`)}
-                value={filters[key]}
-                onChange={(event) => {
-                  setFilters({ ...filters, [key]: event.target.value });
-                  setPage(1);
-                }}
-              >
-                <option value="">
-                  {_t(`events:filters.${key}.all`)}
-                </option>
-                {allowed.map((value) => (
-                  <option key={value} value={value}>
-                    {displayValue(value)}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                key={key}
-                className="field"
-                aria-label={_t(`events:filters.${key}.label`)}
-                placeholder={_t(`events:filters.${key}.slug`)}
-                value={filters[key]}
-                onChange={(event) => {
-                  setFilters({ ...filters, [key]: event.target.value });
-                  setPage(1);
-                }}
-              />
-            ),
-          )}
-          <select
-            className="field"
-            aria-label={_t('events:ui.format')}
-            value={filters.format}
-            onChange={(event) => {
-              setFilters({ ...filters, format: event.target.value });
-              setPage(1);
-            }}
-          >
-            <option value="">{_t('events:ui.allFormats')}</option>
-            {(admin?.catalog?.allowedFormats?.length
-              ? admin.catalog.allowedFormats
-              : ['physical', 'in-person', 'online']
-            ).map((value) => (
-              <option value={value} key={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {!items ? (
-        <Spinner />
-      ) : tab === 'discover' ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.length ? (
-            items.map((item) => (
-              <EventCard
-                key={item._id}
-                item={item}
-                following={followingIds.has(item.externalId)}
-                canFollow={canFollow}
-                canCustomize={canCustomize}
-                onNotify={open}
-                onUnfollow={unfollow}
-                onCustomize={(value) => open(value, true)}
-              />
-            ))
-          ) : (
-            <p className="panel p-5 text-sm text-muted">
-              {_t('events:ui.noEventsAreAvailableYetTheCatalogUpdatesOnTheNextProviderSync')}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {following.length ? (
-            following
-              .filter((row) => row.event)
-              .map((row) => (
-                <EventCard
-                  key={row._id}
-                  item={row.event}
-                  following
-                  canCustomize={canCustomize}
-                  onNotify={open}
-                  onUnfollow={unfollow}
-                  onCustomize={(value) => open(value, true)}
-                />
-              ))
-          ) : (
-            <p className="panel p-5 text-sm text-muted">
-              {_t('events:ui.youAreNotFollowingAnyEventsYet')}
-            </p>
-          )}
-        </div>
-      )}
-      {tab === 'discover' && pagination?.pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
-          <button className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {_t('events:ui.previous')}
-          </button>
-          <span>
-            {_t('events:ui.page')} {formatNumber(page)} {_t('events:ui.of')} {formatNumber(pagination.pages)}
-          </span>
-          <button
-            className="btn-secondary"
-            disabled={page >= pagination.pages}
-            onClick={() => setPage(page + 1)}
-          >
-            {_t('events:ui.next')}
-          </button>
-        </div>
-      )}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-text/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={_t('events:ui.eventNotifications')}
-        >
-          <div className="panel max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto p-6">
-            <h2 className="font-display text-xl font-bold">
-              {selected.edit
-                ? _t('events:ui.eventNotifications')
-                : _t('events:notifyAbout', { event: selected.item.title })}
-            </h2>
-            <p className="text-sm text-muted">{_t('events:ui.youllBeReminded')}</p>
-            <ul className="space-y-1 text-sm">
-              {offsets.map((offset) => (
-                <li key={offset}>✓ {lead(Number(offset), _t)}</li>
-              ))}
-            </ul>
-            <p className="text-sm text-muted">
-              {_t('events:ui.delivery')} {channels.map((channel) => displayValue(channel)).join(', ') || _t('events:ui.none')}
-            </p>
-            {canCustomize && (
-              <button className="btn-secondary" type="button" onClick={() => setCustom(!custom)}>
-                {custom ? _t('events:ui.hideOptions') : _t('events:ui.customize')}
-              </button>
-            )}
-            {custom && canCustomize && (
-              <div className="space-y-3 border-t border-border pt-4">
-                {canTiming && (
-                  <label className="block text-sm">
-                    <span className="label">
-                      {_t('events:ui.reminderOffsetsMinutesCommaSeparated')}
-                    </span>
-                    <input
-                      className="field"
-                      value={offsets.join(', ')}
-                      onChange={(event) =>
-                        setOffsets(
-                          event.target.value
-                            .split(',')
-                            .map((part) => part.trim())
-                            .filter(Boolean),
-                        )
-                      }
-                    />
-                  </label>
-                )}
-                {canChannels && (
-                  <div className="flex gap-4 text-sm">
-                    {['telegram', 'web']
-                      .filter((channel) => admin.delivery[channel])
-                      .map((channel) => (
-                        <label key={channel} className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={channels.includes(channel)}
-                            onChange={(event) =>
-                              setChannels(
-                                event.target.checked
-                                  ? [...channels, channel]
-                                  : channels.filter((value) => value !== channel),
-                              )
-                            }
-                          />
-                          {channel}
-                        </label>
-                      ))}
-                  </div>
-                )}
-                {canChange && (
-                  <div>
-                    <p className="label">{_t('events:ui.changeAlerts')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {[
-                        'startTime',
-                        'endTime',
-                        'venue',
-                        'postponed',
-                        'cancelled',
-                        'unavailable',
-                        'providerUrl',
-                        'format',
-                        'description',
-                        'cover',
-                        'category',
-                      ]
-                        .filter((key) => admin.changes[key])
-                        .map((key) => (
-                          <label key={key} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={changeAlerts[key] ?? true}
-                              onChange={(event) =>
-                                setChangeAlerts({ ...changeAlerts, [key]: event.target.checked })
-                              }
-                            />
-                            {key.replace(/([A-Z])/g, ' $1')}
-                          </label>
-                        ))}
-                    </div>
-                  </div>
-                )}
-                {canQuiet && (
-                  <label className="block">
-                    <span className="label">{_t('events:ui.quietHoursPolicy')}</span>
-                    <select
-                      className="field"
-                      value={quietPolicy}
-                      onChange={(event) => setQuietPolicy(event.target.value)}
-                    >
-                      <option value="move_earlier">{_t('events:ui.moveEarlier')}</option>
-                      <option value="deliver_exact">{_t('events:ui.deliverExact')}</option>
-                      <option value="skip">{_t('events:ui.skip')}</option>
-                    </select>
-                  </label>
-                )}
+        <>
+          <div role="search" className="mb-5 space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <SearchField className="min-w-56 flex-1" value={filters.q} onChange={setFilter('q')} label={t('events:panel.search')} />
+              <FilterSelect name="wilaya" value={filters.wilaya} options={options.data?.wilayas} onChange={setFilter('wilaya')} />
+              <FilterSelect name="category" value={filters.category} options={options.data?.categories} onChange={setFilter('category')} />
+              {((options.data?.types || []).length > 1 || (options.data?.formats || []).length > 1) && <button type="button" aria-label={t('events:panel.moreFilters')} className={cn('btn-secondary max-sm:order-1 max-sm:!w-11 max-sm:!px-0', hiddenFilters > 0 && '!border-primary')} aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)}><ListFilter size={16} /><span className="max-sm:hidden">{t('events:panel.moreFilters')}</span>{hiddenFilters > 0 && <span className="max-sm:hidden">({formatNumber(hiddenFilters)})</span>}</button>}
+              {Object.values(filters).some(Boolean) && <button type="button" className="btn-ghost max-sm:order-3" onClick={() => setFilters(noFilters)}><X size={16} />{t('events:panel.clearFilters')}</button>}
+            </div>
+            {moreFilters && (
+              <div className="flex gap-2">
+                <FilterSelect name="type" value={filters.type} options={options.data?.types} onChange={setFilter('type')} />
+                <FilterSelect name="format" value={filters.format} options={options.data?.formats} onChange={setFilter('format')} />
               </div>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <button className="btn-secondary" type="button" onClick={() => setSelected(null)}>
-                {_t('common:cancel')}
-              </button>
-              <button className="btn-primary" type="button" disabled={busy} onClick={submit}>
-                {busy
-                  ? _t('common:saving')
-                  : selected.edit
-                    ? _t('events:ui.saveNotifications')
-                    : _t('events:ui.enableNotifications')}
-              </button>
-            </div>
           </div>
-        </div>
+          {catalog.loading ? <EventCardSkeletons /> : catalog.error && !items.length ? (
+            <div className="panel"><ErrorState icon={CalendarX2} title={t('events:panel.unavailable')} error={catalog.error} onRetry={catalog.reload} /></div>
+          ) : !items.length ? (
+            <div className="panel">
+              {filtered
+                ? <EmptyState icon={CalendarSearch} title={t('events:panel.noMatches')} description={t('events:panel.noMatchesDetail')} action={<button type="button" className="btn-secondary" onClick={() => setFilters(noFilters)}>{t('events:panel.clearFilters')}</button>} />
+                : <EmptyState icon={CalendarSearch} title={t('events:panel.empty')} description={t('events:panel.emptyDetail')} />}
+            </div>
+          ) : (
+            <div aria-busy={catalog.refreshing} className={cn('space-y-8 transition-opacity', catalog.refreshing && 'opacity-60')}>
+              {featured.length > 0 && (
+                <section aria-labelledby="featured-events">
+                  <h2 id="featured-events" className="mb-3 font-display text-base font-semibold">{t('events:panel.featuredEvents')}</h2>
+                  <div className="event-grid">{featured.map((item, index) => card(item, index))}</div>
+                </section>
+              )}
+              {rest.length > 0 && (
+                <section aria-labelledby="upcoming-events">
+                  <h2 id="upcoming-events" className="mb-3 font-display text-base font-semibold" aria-live="polite">{filtered ? t('events:panel.results', { number: formatNumber(catalog.total ?? rest.length) }) : t('events:panel.upcomingEvents')}</h2>
+                  <div className="event-grid">{rest.map((item, index) => card(item, index + featured.length))}</div>
+                </section>
+              )}
+              {catalog.error && <p role="alert" className="text-center text-sm text-danger">{catalog.error}</p>}
+              {catalog.hasMore && <div className="text-center"><button type="button" className="btn-secondary" disabled={catalog.loadingMore} onClick={catalog.loadMore}>{t(catalog.loadingMore ? 'loading' : 'events:panel.loadMore')}</button></div>}
+            </div>
+          )}
+        </>
       )}
-    </div>
+
+      {tab === 'following' && (
+        follows.loading ? <EventCardSkeletons count={3} /> : follows.error && !follows.data ? (
+          <div className="panel"><ErrorState icon={BellRing} title={t('events:panel.unavailable')} error={follows.error} onRetry={follows.reload} /></div>
+        ) : !subscriptions.length ? (
+          <div className="panel"><EmptyState icon={BellRing} title={t('events:ui.youAreNotFollowingAnyEventsYet')} description={t('events:panel.followingHint')} action={<button type="button" className="btn-primary" onClick={() => setTab('discover')}>{t('events:panel.browse')}</button>} /></div>
+        ) : (
+          <div className="space-y-8">
+            {upcoming.length > 0 && (
+              <section aria-labelledby="followed-events">
+                <h2 id="followed-events" className="mb-3 font-display text-base font-semibold">{t('events:panel.upcomingEvents')}</h2>
+                <div className="event-grid">{upcoming.map((row, index) => card(row.event, index, { subscription: row, next: index === 0 }))}</div>
+              </section>
+            )}
+            {past.length > 0 && (
+              <section aria-labelledby="past-events">
+                <h2 id="past-events" className="mb-3 font-display text-base font-semibold">{t('events:panel.pastEvents')}</h2>
+                <div className="panel">
+                  {past.map((row) => (
+                    <div key={row._id} className="list-row">
+                      <button type="button" className="min-w-0 flex-1 text-start" onClick={() => openDetails(row.event)}><span className="block truncate text-sm font-medium">{row.event.title}</span><span className="block text-xs text-muted">{formatDate(row.event.startsAt)}</span></button>
+                      <button type="button" className="btn-ghost btn-sm" disabled={busy === row.externalEventId} onClick={() => unfollow(row.event)}>{t('events:ui.unfollow')}</button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )
+      )}
+
+      <EventDetails
+        open={Boolean(openId)}
+        item={detail}
+        loading={Boolean(openId) && !detail && !missing}
+        subscription={subscriptionOf(detail)}
+        can={can}
+        busy={Boolean(detail) && busy === detail.externalId}
+        onClose={closeDetails}
+        onNotify={ask}
+        onUnfollow={unfollow}
+        onCustomize={(item) => ask(item, true)}
+      />
+      <NotifyDialog request={request} effective={effective} can={can} busy={Boolean(request) && busy === request.item.externalId} error={error} onClose={dismiss} onSubmit={submit} />
+    </>
   );
 }

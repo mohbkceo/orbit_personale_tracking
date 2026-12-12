@@ -65,11 +65,22 @@ export async function listTasks(userId, query = {}) {
   if (query.view === 'upcoming') filter.dueDate = { $gt: todayEnd };
   if (query.view === 'overdue') { filter.dueDate = { $lt: todayStart }; filter.status = { $nin: ['completed', 'cancelled'] }; }
   if (query.view === 'completed') filter.status = 'completed';
+  if (query.view === 'open') filter.status = { $in: ['todo', 'in_progress'] };
   if (query.status) filter.status = query.status;
   if (query.priority) filter.priority = query.priority;
   if (query.search) filter.title = new RegExp(escapeRegex(query.search), 'i');
+  const find = (extra, sort, from, count) => Task.find({ ...filter, ...extra }).populate({ path: 'projectId', match: { user: userId } }).sort(sort).skip(from).limit(count);
+  if (query.view === 'open' && !filter.dueDate) {
+    // Soonest first, undated last. A plain sort would put undated tasks before overdue ones.
+    const dated = { dueDate: { $ne: null } };
+    const [datedTotal, total] = await Promise.all([Task.countDocuments({ ...filter, ...dated }), Task.countDocuments(filter)]);
+    const first = skip < datedTotal ? await find(dated, { dueDate: 1, createdAt: -1 }, skip, limit) : [];
+    const rest = first.length < limit ? await find({ dueDate: null }, { createdAt: -1 }, Math.max(0, skip - datedTotal), limit - first.length) : [];
+    return { data: [...first, ...rest], pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+  }
+  const newestFirst = query.view === 'completed';
   const [data, total] = await Promise.all([
-    Task.find(filter).populate({ path: 'projectId', match: { user: userId } }).sort({ status: 1, dueDate: 1, createdAt: -1 }).skip(skip).limit(limit),
+    find({}, newestFirst ? { completedAt: -1 } : { status: 1, dueDate: 1, createdAt: -1 }, skip, limit),
     Task.countDocuments(filter),
   ]);
   return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };

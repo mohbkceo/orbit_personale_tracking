@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { validate } from '../middleware/validate.js';
-import { reminderInput, reminderUpdate } from '../validators/schemas.js';
+import { validate, validatePatch } from '../middleware/validate.js';
+import { reminderBase, reminderInput } from '../validators/schemas.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { success } from '../utils/api.js';
 import { ReminderEvent } from '../models/ReminderEvent.js';
@@ -29,6 +29,7 @@ const entityParams = z.object({
   entityId: id,
 });
 const reminderQuery = z.object({
+  view: z.enum(['open', 'history']).optional(),
   status: z
     .enum([
       'scheduled',
@@ -132,7 +133,7 @@ reminderRoutes.get(
 reminderRoutes.patch(
   '/:id',
   validate(params, 'params'),
-  validate(reminderUpdate),
+  validatePatch(reminderBase),
   asyncHandler(async (req, res) =>
     success(res, await updateReminder(req.user._id, req.params.id, req.body)),
   ),

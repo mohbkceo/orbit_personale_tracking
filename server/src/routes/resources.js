@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Contact, Habit, Note, Project } from '../models/Personal.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validatePatch } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { success } from '../utils/api.js';
 import { AppError } from '../utils/AppError.js';
@@ -13,7 +13,7 @@ import { goalRoutes } from './planning.js';
 import { Goal } from '../models/Planning.js';
 import { migrateWishlist } from '../services/wishlistMigrationService.js';
 
-const optionalDate = z.union([z.coerce.date(), z.literal(''), z.null()]).optional().transform((value) => value || null);
+const optionalDate = z.union([z.literal(''), z.null(), z.coerce.date()]).optional().transform((value) => value || null);
 
 const inputs = {
   contacts: [Contact, z.object({ name: z.string().min(1), phone: z.string().optional(), telegram: z.string().optional(), email: z.string().email().or(z.literal('')).optional(), notes: z.string().optional(), tags: z.array(z.string()).default([]) })],
@@ -51,7 +51,7 @@ for (const [path, [Model, schema]] of Object.entries(inputs)) {
   resourceRoutes.use(`/${path}`, requireFeature(path));
   resourceRoutes.get(`/${path}`, asyncHandler(async (req, res) => success(res, await Model.find({ user: req.user._id }).sort({ pinned: -1, createdAt: -1 }).limit(100))));
   resourceRoutes.post(`/${path}`, validate(schema), asyncHandler(async (req, res) => { const item = path === 'projects' ? await withFeatureLimit(req.user._id, 'projects-limit', Model, {}, () => Model.create({ ...req.body, user: req.user._id })) : await Model.create({ ...req.body, user: req.user._id }); if (path === 'projects') void recordProductEvent(EVENTS.PROJECT_CREATED, `project:${item._id}`, req.user._id, req).catch(() => {}); return success(res, item, 201); }));
-  resourceRoutes.patch(`/${path}/:id`, validate(schema.partial()), asyncHandler(async (req, res) => { const item = await Model.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, req.body, { new: true, runValidators: true }); if (!item) throw new AppError('Record not found', 404); return success(res, item); }));
+  resourceRoutes.patch(`/${path}/:id`, validatePatch(schema), asyncHandler(async (req, res) => { const item = await Model.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, req.body, { new: true, runValidators: true }); if (!item) throw new AppError('Record not found', 404); return success(res, item); }));
   resourceRoutes.delete(`/${path}/:id`, asyncHandler(async (req, res) => { const item = await Model.findOneAndDelete({ _id: req.params.id, user: req.user._id }); if (!item) throw new AppError('Record not found', 404); return success(res, { deleted: true }); }));
 }
 

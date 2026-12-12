@@ -1,29 +1,109 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { CalendarX2, X } from 'lucide-react';
 import { api } from '../api/client.js';
-import { Spinner } from '../components/ui.jsx';
+import { useApp } from '../context/useApp.js';
+import { useData } from '../hooks/useData.js';
+import { Card, ErrorState, SkeletonRows, SwitchRow } from '../components/ui.jsx';
+import { NotificationOptions } from '../components/events/EventNotifications.jsx';
+import { eventControls, eventLabel, notificationPayload, notificationSettings, prettySlug } from '../components/events/eventModel.js';
+import { displayValue } from '../utils/format.js';
 
-const changeFields = ['startTime', 'endTime', 'venue', 'postponed', 'cancelled', 'unavailable', 'providerUrl', 'format', 'description', 'cover', 'category'];
-const label = (key) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase());
+const interests = { wilayas: 'wilaya', categories: 'category', types: 'type', formats: 'format' };
+
+/** Pick from names people recognise; the stored identifiers never show. */
+function InterestPicker({ name, selected, options, onChange }) {
+  const { t, i18n } = useTranslation();
+  const labelOf = (slug) => {
+    if (name === 'formats') return displayValue(slug);
+    const option = options.find((entry) => entry.slug === slug);
+    return option ? eventLabel(option, i18n.resolvedLanguage) : prettySlug(slug);
+  };
+  const available = options.filter((option) => !selected.includes(option.slug));
+  return (
+    <div>
+      <span className="label">{t(`events:panel.filters.${interests[name]}`)}</span>
+      <select className="field" aria-label={t(`events:panel.filters.${interests[name]}`)} disabled={!available.length} value="" onChange={(event) => onChange([...selected, event.target.value])}>
+        <option value="" disabled>{t(selected.length ? 'events:panel.addAnother' : `events:panel.filters.${interests[name]}All`)}</option>
+        {available.map((option) => <option key={option.slug} value={option.slug}>{labelOf(option.slug)}</option>)}
+      </select>
+      {selected.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {selected.map((slug) => (
+            <li key={slug} className="inline-flex items-center gap-1 rounded-md bg-surface-alt py-1 pe-1 ps-2.5 text-xs font-medium">
+              {labelOf(slug)}
+              <button type="button" className="grid h-6 w-6 place-items-center rounded hover:bg-hover" aria-label={t('events:panel.removeInterest', { name: labelOf(slug) })} onClick={() => onChange(selected.filter((value) => value !== slug))}><X size={13} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function EventPreferences() {
-  const { t: _t } = useTranslation();
-  const [data, setData] = useState(null);
-  const [form, setForm] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
-  useEffect(() => { api.get('/events/preferences').then((result) => { setData(result.data); setForm(result.data.overrides || {}); }).catch((failure) => setError(failure.message)); }, []);
-  if (!data) return error ? <p role="alert" className="text-red-700">{error}</p> : <Spinner />;
+  const { t } = useTranslation();
+  const { data, loading, error, reload } = useData(() => Promise.all([api.get('/events/preferences'), api.get('/events/filters').catch(() => ({ data: {} }))]).then(([preferences, options]) => ({ ...preferences.data, options: options.data || {} })), 'event-preferences');
+  if (loading) return <div className="panel"><SkeletonRows rows={4} /></div>;
+  if (error || !data) return <div className="panel"><ErrorState icon={CalendarX2} title={t('events:panel.unavailable')} error={error} onRetry={reload} /></div>;
+  return <PreferencesForm data={data} onSaved={reload} />;
+}
+
+function PreferencesForm({ data, onSaved }) {
+  const { t } = useTranslation();
+  const { toast } = useApp();
   const { admin } = data.effective;
   const controls = admin.userControls;
-  const update = (key, value) => { setForm((current) => ({ ...current, [key]: value })); setSaved(false); };
-  const array = (key) => <label key={key} className="block text-sm"><span className="label">{_t('events:ui.interested')}{' '}{label(key)}</span><input className="field" value={(form[key] || []).join(', ')} onChange={(event) => update(key, event.target.value.split(',').map((part) => part.trim()).filter(Boolean))} placeholder={_t('events:ui.allCommaSeparatedSlugs')} /></label>;
-  async function save(event) { event.preventDefault(); setBusy(true); setError(''); try { const allowed = { discoveryEnabled: controls.discoveryToggle, wilayas: controls.interests && controls.wilayas, categories: controls.interests && controls.categories, types: controls.interests && controls.types, formats: controls.interests && controls.formats, defaultReminderOffsetsMinutes: controls.reminderTiming && admin.reminders.userCanCustomize, deliveryChannels: controls.deliveryChannels, changeAlerts: controls.changeAlerts, quietHoursPolicy: controls.quietHoursPolicy && admin.quietHours.userCanOverride }; const payload = Object.fromEntries(Object.entries(form).filter(([key]) => allowed[key])); const result = await api.patch('/events/preferences', payload); setData(result.data); setForm(result.data.overrides); setSaved(true); } catch (failure) { setError(failure.message); } finally { setBusy(false); } }
-  return <form onSubmit={save} className="space-y-4"><section className="panel space-y-4 p-5"><h2 className="font-display text-lg font-bold">{_t('events:title')}</h2><p className="text-xs text-muted">{_t('events:ui.discoverySuggestsEventsOnlyEventsYouFollowCreateScheduledEventRe')}</p>{controls.discoveryToggle && admin.discovery.enabled && <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={form.discoveryEnabled ?? admin.discovery.defaultEnabled} onChange={(event) => update('discoveryEnabled', event.target.checked)} />{_t('events:ui.discoveryNotifications')}</label>}<div className="grid gap-4 sm:grid-cols-2">{controls.interests && ['wilayas', 'categories', 'types', 'formats'].filter((key) => controls[key]).map(array)}</div></section>
-    {admin.reminders.userCanCustomize && controls.reminderTiming && <section className="panel p-5"><h2 className="font-display text-lg font-bold">{_t('events:ui.defaultReminderTiming')}</h2><p className="mb-3 text-xs text-muted">{_t('events:ui.offsetsInMinutesBeforeTheEventExistingFollowsKeepTheirSelectedTi')}</p><input className="field" aria-label={_t('events:ui.eventReminderOffsets')} value={(form.defaultReminderOffsetsMinutes || admin.reminders.defaultOffsetsMinutes).join(', ')} onChange={(event) => update('defaultReminderOffsetsMinutes', event.target.value.split(',').map((part) => part.trim()).filter(Boolean).map(Number))} /></section>}
-    {controls.deliveryChannels && <section className="panel p-5"><h2 className="font-display text-lg font-bold">{_t('events:ui.eventDelivery')}</h2><div className="mt-3 flex flex-wrap gap-5">{['telegram', 'web'].filter((channel) => admin.delivery[channel]).map((channel) => <label key={channel} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(form.deliveryChannels || admin.delivery.defaultChannels).includes(channel)} onChange={(event) => update('deliveryChannels', event.target.checked ? [...new Set([...(form.deliveryChannels || admin.delivery.defaultChannels), channel])] : (form.deliveryChannels || admin.delivery.defaultChannels).filter((value) => value !== channel))} />{label(channel)}</label>)}</div></section>}
-    {controls.changeAlerts && admin.changes.enabled && <section className="panel p-5"><h2 className="font-display text-lg font-bold">{_t('events:ui.eventChangeAlerts')}</h2><div className="mt-3 grid gap-3 sm:grid-cols-2">{changeFields.filter((key) => admin.changes[key]).map((key) => <label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.changeAlerts?.[key] ?? admin.changes[key]} onChange={(event) => update('changeAlerts', { ...form.changeAlerts, [key]: event.target.checked })} />{label(key)}</label>)}</div></section>}
-    {controls.quietHoursPolicy && admin.quietHours.userCanOverride && <section className="panel p-5"><h2 className="font-display text-lg font-bold">{_t('events:ui.eventQuietHours')}</h2><select className="field mt-3" value={form.quietHoursPolicy || admin.quietHours.policy} onChange={(event) => update('quietHoursPolicy', event.target.value)}><option value="move_earlier">{_t('events:ui.moveEarlier')}</option><option value="deliver_exact">{_t('events:ui.deliverAtExactTime')}</option><option value="skip">{_t('events:ui.skipReminder')}</option></select></section>}
-    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex items-center gap-3"><button className="btn-primary" disabled={busy}>{_t('events:ui.saveEventPreferences')}</button>{saved && <span role="status" className="text-sm text-success">{_t('events:ui.saved')}</span>}</div>
-  </form>;
+  const can = eventControls(admin);
+  const [busy, setBusy] = useState(false);
+  const read = () => ({
+    discovery: data.effective.discoveryEnabled,
+    notifications: notificationSettings(null, data.effective),
+    ...Object.fromEntries(Object.keys(interests).map((key) => [key, data.overrides[key] || []])),
+  });
+  const [initial, setInitial] = useState(read);
+  const [form, setForm] = useState(initial);
+  const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
+  const canDiscover = admin.discovery.enabled && controls.discoveryToggle;
+  const editableInterests = controls.interests ? Object.keys(interests).filter((key) => controls[key]) : [];
+  const changed = (key) => JSON.stringify(form[key]) !== JSON.stringify(initial[key]);
+  // Send only what changed, and only what the administrator lets people change.
+  const payload = {
+    ...(canDiscover && changed('discovery') ? { discoveryEnabled: form.discovery } : {}),
+    ...Object.fromEntries(editableInterests.filter(changed).map((key) => [key, form[key]])),
+    ...notificationPayload(form.notifications, initial.notifications, can),
+  };
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.patch('/events/preferences', payload);
+      setInitial(form);
+      toast(t('events:panel.preferencesSaved'));
+      onSaved();
+    } catch (failure) {
+      toast(failure.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!canDiscover && !can.customize) return <Card title={t('events:title')}><p className="pt-1 text-sm text-muted">{t('events:panel.managed')}</p></Card>;
+  return (
+    <form onSubmit={save} className="space-y-4">
+      {can.customize && (
+        <Card title={t('events:panel.defaultNotifications')} description={t('events:panel.defaultNotificationsHelp')}>
+          <div className="space-y-5 pt-3"><NotificationOptions admin={admin} can={can} value={form.notifications} onChange={set('notifications')} /></div>
+        </Card>
+      )}
+      {canDiscover && (
+        <Card title={t('events:panel.suggestions')} description={t('events:ui.discoverySuggestsEventsOnlyEventsYouFollowCreateScheduledEventRe')}>
+          <SwitchRow label={t('events:ui.discoveryNotifications')} checked={form.discovery} onChange={(event) => set('discovery')(event.target.checked)} />
+          {form.discovery && editableInterests.length > 0 && (
+            <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">{editableInterests.map((key) => <InterestPicker key={key} name={key} selected={form[key]} options={data.options[key] || []} onChange={set(key)} />)}</div>
+          )}
+        </Card>
+      )}
+      <button className="btn-primary" disabled={busy || !Object.keys(payload).length}>{t(busy ? 'common:saving' : 'events:ui.saveEventPreferences')}</button>
+    </form>
+  );
 }

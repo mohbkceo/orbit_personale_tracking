@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { endpoints } from '../../api/client.js';
 import { useApp } from '../../context/useApp.js';
-import { Modal } from '../ui.jsx';
+import { Modal, ModalActions, Tabs } from '../ui.jsx';
 import { formatMoney } from '../../utils/format.js';
 import { crossedGoalMilestone } from '../../animations/rewardConfig.js';
 
 export function SavingsForm({ goal, onClose, onSaved }) {
   const { t: _t } = useTranslation();
   const { toast, reward } = useApp();
-  const [accounts, setAccounts] = useState([]);
+  const [accounts, setAccounts] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     action: 'contribute',
@@ -72,23 +72,16 @@ export function SavingsForm({ goal, onClose, onSaved }) {
       })}
     >
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setForm((v) => ({ ...v, action: 'contribute' }))}
-            className={`rounded-xl border p-3 text-sm font-semibold ${contributing ? 'border-primary bg-selected text-primary' : 'border-border bg-surface hover:bg-hover'}`}
-          >
-            {_t('goals:ui.contribute')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setForm((v) => ({ ...v, action: 'withdraw' }))}
-            className={`rounded-xl border p-3 text-sm font-semibold ${!contributing ? 'border-primary bg-selected text-primary' : 'border-border bg-surface hover:bg-hover'}`}
-          >
-            {_t('goals:ui.withdraw')}
-          </button>
-        </div>
-        <label>
+        <Tabs
+          label={_t('goals:ui.manageSavings')}
+          value={form.action}
+          onChange={(action) => setForm((value) => ({ ...value, action }))}
+          options={[
+            ['contribute', _t('goals:ui.contribute')],
+            ['withdraw', _t('goals:ui.withdraw')],
+          ]}
+        />
+        <label className="block">
           <span className="label">{_t('goals:ui.amount')}</span>
           <input
             required
@@ -97,24 +90,24 @@ export function SavingsForm({ goal, onClose, onSaved }) {
             min="0.01"
             step="0.01"
             max={!contributing ? goal?.currentAmount : undefined}
-            className="field text-lg font-bold"
+            className="field !h-12 !text-lg font-semibold"
             value={form.amount}
             onChange={set('amount')}
           />
         </label>
-        <label>
+        <label className="block">
           <span className="label">
             {contributing ? _t('goals:ui.fromAccount') : _t('goals:ui.savingsAccount')}
           </span>
           <select required className="field" value={form.accountId} onChange={set('accountId')}>
-            {accounts.map((account) => (
+            {(accounts || []).map((account) => (
               <option key={account._id} value={account._id}>
                 {account.name}
               </option>
             ))}
           </select>
         </label>
-        <label>
+        <label className="block">
           <span className="label">
             {contributing ? _t('goals:ui.savingsAccount') : _t('goals:ui.toAccount')}
           </span>
@@ -124,7 +117,7 @@ export function SavingsForm({ goal, onClose, onSaved }) {
             value={form.destinationAccountId}
             onChange={set('destinationAccountId')}
           >
-            {accounts.map((account) => (
+            {(accounts || []).map((account) => (
               <option key={account._id} value={account._id}>
                 {account.name}
               </option>
@@ -134,13 +127,21 @@ export function SavingsForm({ goal, onClose, onSaved }) {
         <p className="text-xs leading-5 text-muted">
           {_t('goals:ui.thisIsRecordedAsATransferBetweenOwnedAccountsSoItDoesNotInflateI')}
         </p>
-        <button disabled={busy || accounts.length < 2} className="btn-primary w-full">
-          {busy
-            ? _t('goals:ui.recording')
-            : contributing
-              ? _t('goals:ui.addContribution')
-              : _t('goals:ui.recordWithdrawal')}
-        </button>
+        {accounts && accounts.length < 2 && (
+          <p className="text-sm text-danger">{_t('goals:panel.twoAccounts')}</p>
+        )}
+        <ModalActions>
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            {_t('cancel')}
+          </button>
+          <button disabled={busy || !accounts || accounts.length < 2} className="btn-primary">
+            {busy
+              ? _t('goals:ui.recording')
+              : contributing
+                ? _t('goals:ui.addContribution')
+                : _t('goals:ui.recordWithdrawal')}
+          </button>
+        </ModalActions>
       </form>
     </Modal>
   );

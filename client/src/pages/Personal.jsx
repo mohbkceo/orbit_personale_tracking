@@ -1,289 +1,131 @@
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
-import {
-  BookOpenText,
-  Check,
-  ContactRound,
-  FolderKanban,
-  HeartPulse,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { BookOpenText, Check, ContactRound, FolderKanban, HeartPulse, Plus, Trash2 } from 'lucide-react';
 import { endpoints } from '../api/client.js';
 import { useApp } from '../context/useApp.js';
+import { useConfirm } from '../context/ConfirmContext.js';
 import { useData } from '../hooks/useData.js';
-import { displayValue, formatDate, formatNumber } from '../utils/format.js';
-import { EmptyState, Modal, PageHeader, Spinner, StatusBadge } from '../components/ui.jsx';
-import { AnimatedList } from '../animations/AnimatedList.jsx';
+import { cn, dayKey, displayValue, formatDate, formatNumber } from '../utils/format.js';
+import { Menu } from '../components/Menu.jsx';
+import { EmptyState, ErrorState, Modal, ModalActions, PageHeader, SkeletonRows, StatusBadge } from '../components/ui.jsx';
 
 const configs = {
-  contacts: {
-    icon: ContactRound,
-    fields: [
-      ['name', 'text'], ['phone', 'tel'], ['email', 'email'], ['telegram', 'text'], ['notes', 'textarea'],
-    ],
-  },
-  projects: {
-    icon: FolderKanban,
-    fields: [
-      ['name', 'text'], ['description', 'textarea'], ['status', 'select:planned,active,on_hold,completed,cancelled'], ['targetDate', 'date'],
-    ],
-  },
-  notes: {
-    icon: BookOpenText,
-    fields: [
-      ['title', 'text'], ['content', 'textarea'],
-    ],
-  },
-  habits: {
-    icon: HeartPulse,
-    fields: [
-      ['name', 'text'], ['frequency', 'select:daily,weekdays,weekly'], ['target', 'number'],
-    ],
-  },
-
+  contacts: { icon: ContactRound, fields: [['name', 'text'], ['phone', 'tel'], ['email', 'email'], ['telegram', 'text'], ['notes', 'textarea']] },
+  projects: { icon: FolderKanban, fields: [['name', 'text'], ['description', 'textarea'], ['status', ['active', 'planned', 'on_hold', 'completed', 'cancelled']], ['targetDate', 'date']] },
+  notes: { icon: BookOpenText, fields: [['title', 'text'], ['content', 'textarea']] },
+  habits: { icon: HeartPulse, fields: [['name', 'text'], ['frequency', ['daily', 'weekdays', 'weekly']], ['target', 'number']] },
 };
-const fieldLabel = (kind, key) => kind === 'projects' && key === 'name' ? 'projectName' : kind === 'habits' && key === 'name' ? 'habitName' : key === 'url' ? 'link' : key;
+const projectStatuses = configs.projects.fields[2][1];
+const fieldLabel = (kind, key) => kind === 'projects' && key === 'name' ? 'projectName' : kind === 'habits' && key === 'name' ? 'habitName' : key;
 
-function ResourceForm({ kind, open, onClose, onSaved }) {
-  const { t: _t } = useTranslation();
+function ResourceForm({ kind, onClose, onSaved }) {
+  const { t } = useTranslation();
   const { toast } = useApp();
-  const config = configs[kind];
-  const initial = Object.fromEntries(
-    config.fields.map(([key, type]) => [
-      key,
-      type.startsWith('select:') ? type.split(':')[1].split(',')[0] : type === 'number' ? 1 : '',
-    ]),
-  );
-  const [form, setForm] = useState(initial);
+  const { fields } = configs[kind];
+  const [form, setForm] = useState(() => Object.fromEntries(fields.map(([key, type]) => [key, Array.isArray(type) ? type[0] : type === 'number' ? 1 : ''])));
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setForm((v) => ({ ...v, [k]: e.target.value }));
-  async function submit(e) {
-    e.preventDefault();
+  const set = (key) => (event) => setForm((value) => ({ ...value, [key]: event.target.value }));
+  async function submit(event) {
+    event.preventDefault();
     setBusy(true);
     try {
       await endpoints.create(kind, form);
-      toast(_t('common:dynamic.itemAdded', { item: _t(`common:resources.${kind}.singular`) }));
+      toast(t('common:dynamic.itemAdded', { item: t(`common:resources.${kind}.singular`) }));
       onSaved();
       onClose();
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
+    } catch (error) {
+      toast(error.message, 'error');
       setBusy(false);
     }
   }
   return (
-    <Modal open={open} onClose={onClose} title={_t('common:dynamic.addItem', { item: _t(`common:resources.${kind}.singular`) })}>
-      <form className="space-y-4" onSubmit={submit}>
-        {config.fields.map(([key, type], index) => (
-          <label key={key}>
-            <span className="label">{_t(`common:fields.${fieldLabel(kind, key)}`)}</span>
-            {type === 'textarea' ? (
-              <textarea
-                autoFocus={index === 0}
-                required={index === 0}
-                rows="4"
-                className="field h-auto py-3"
-                value={form[key]}
-                onChange={set(key)}
-              />
-            ) : type.startsWith('select:') ? (
-              <select className="field capitalize" value={form[key]} onChange={set(key)}>
-                {type
-                  .split(':')[1]
-                  .split(',')
-                  .map((v) => (
-                    <option key={v} value={v}>
-                      {displayValue(v)}
-                    </option>
-                  ))}
-              </select>
-            ) : (
-              <input
-                autoFocus={index === 0}
-                required={index === 0}
-                type={type}
-                min={type === 'number' ? 0 : undefined}
-                className="field"
-                value={form[key]}
-                onChange={set(key)}
-              />
-            )}
+    <form className="space-y-4" onSubmit={submit}>
+      {fields.map(([key, type], index) => {
+        const shared = { className: 'field', value: form[key], onChange: set(key), autoFocus: index === 0, required: index === 0 };
+        return (
+          <label key={key} className="block">
+            <span className="label">{t(`common:fields.${fieldLabel(kind, key)}`)}</span>
+            {type === 'textarea' ? <textarea rows="4" {...shared} /> : Array.isArray(type) ? <select {...shared}>{type.map((value) => <option key={value} value={value}>{displayValue(value)}</option>)}</select> : <input type={type} min={type === 'number' ? 0 : undefined} {...shared} />}
           </label>
-        ))}
-        <button disabled={busy} className="btn-primary w-full">
-          {busy ? _t('common:saving') : _t('common:ui.save')}
-        </button>
-      </form>
-    </Modal>
+        );
+      })}
+      <ModalActions>
+        <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+        <button disabled={busy} className="btn-primary">{t(busy ? 'common:saving' : 'common:ui.save')}</button>
+      </ModalActions>
+    </form>
   );
 }
 
-function Card({ kind, item, onRemove, onLog }) {
-  const { t: _t } = useTranslation();
-  if (kind === 'contacts')
-    return (
-      <article className="panel p-5">
-        <div className="flex items-start justify-between">
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-surface-alt">
-            <ContactRound size={18} />
-          </span>
-          <button className="icon-btn" onClick={onRemove}>
-            <Trash2 size={15} />
-          </button>
-        </div>
-        <h3 className="mt-4 font-display font-bold">{item.name}</h3>
-        <p className="mt-1 text-xs text-muted">
-          {item.phone || item.email || item.telegram || _t('common:ui.noContactDetails')}
-        </p>
-        <p className="mt-3 line-clamp-2 text-xs text-muted">{item.notes}</p>
-      </article>
-    );
-  if (kind === 'notes')
-    return (
-      <article className="panel p-5">
-        <div className="flex items-start justify-between">
-          <h3 className="font-display font-bold">{item.title}</h3>
-          <button className="icon-btn" onClick={onRemove}>
-            <Trash2 size={15} />
-          </button>
-        </div>
-        <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted ">
-          {item.content || _t('common:ui.emptyNote')}
-        </p>
-        <p className="mt-4 text-[10px] text-muted">
-          {_t('common:ui.updated')} {formatDate(item.updatedAt)}
-        </p>
-      </article>
-    );
-  if (kind === 'habits') {
-    const today = new Date().toISOString().slice(0, 10);
-    const done = item.logs?.some((log) => log.date?.slice(0, 10) === today);
-    return (
-      <article className="panel p-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <StatusBadge tone={item.active ? 'success' : 'neutral'}>{item.frequency}</StatusBadge>
-            <h3 className="mt-3 font-display text-lg font-bold">{item.name}</h3>
-          </div>
-          <button
-            onClick={onLog}
-            disabled={done}
-            className={`grid h-11 w-11 place-items-center rounded-xl ${done ? 'bg-success/10 text-success' : 'border border-border hover:bg-hover '}`}
-          >
-            <Check size={20} />
-          </button>
-        </div>
-        <p className="mt-6 text-xs text-muted">
-          {formatNumber(item.logs?.length || 0)} {_t('common:ui.totalCheckInsTarget')} {formatNumber(item.target)}
-        </p>
-      </article>
-    );
-  }
-
-  return (
-    <article className="panel p-5">
-      <div className="flex items-start justify-between">
-        <StatusBadge tone={item.status === 'completed' ? 'success' : 'info'}>
-          {item.status}
-        </StatusBadge>
-        <button className="icon-btn" onClick={onRemove}>
-          <Trash2 size={15} />
-        </button>
-      </div>
-      <h3 className="mt-4 font-display text-lg font-bold">{item.name}</h3>
-      <p className="mt-2 line-clamp-2 text-sm text-muted">
-        {item.description || _t('common:ui.noDescriptionYet')}
-      </p>
-      <p className="mt-5 text-xs text-muted">
-        {_t('common:ui.target')} {formatDate(item.targetDate)}
-      </p>
-    </article>
-  );
-}
+const details = {
+  contacts: (item, t) => item.phone || item.email || item.telegram || t('common:ui.noContactDetails'),
+  projects: (item, t) => [item.targetDate && t('common:dynamic.targetDate', { date: formatDate(item.targetDate) }), item.description].filter(Boolean).join(' · '),
+  habits: (item, t) => `${displayValue(item.frequency)} · ${formatNumber(item.logs?.length || 0)} ${t('common:ui.totalCheckInsTarget')} ${formatNumber(item.target)}`,
+};
 
 export default function Personal({ kind }) {
-  const { t: _t } = useTranslation();
+  const { t } = useTranslation();
   const { toast } = useApp();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
-  const config = configs[kind];
-  const { data, loading, error, reload } = useData(() => endpoints.list(kind), [kind]);
+  const { icon: Icon } = configs[kind];
+  const { data, loading, error, reload } = useData(() => endpoints.list(kind), kind);
   const items = data?.data || [];
-  async function remove(id) {
-    if (!window.confirm(_t('common:ui.deleteThisRecord'))) return;
+  const title = t(`common:resources.${kind}.title`);
+  async function run(request, message) {
     try {
-      await endpoints.remove(kind, id);
-      toast(_t('common:ui.recordDeleted'));
+      await request();
+      if (message) toast(t(message));
       reload();
-    } catch (err) {
-      toast(err.message, 'error');
+    } catch (failure) {
+      toast(failure.message, 'error');
     }
   }
-  async function log(id) {
-    try {
-      await endpoints.create(`habits/${id}/log`, { value: 1 });
-      toast(_t('common:ui.habitCheckedIn'));
-      reload();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
+  async function remove(item) {
+    if (await confirm({ title: t('common:ui.deleteThisRecord'), message: `${item.name || item.title}. ${t('common:panel.cannotUndo')}` })) run(() => endpoints.remove(kind, item._id), 'common:ui.recordDeleted');
   }
+  const menu = (item) => <Menu label={t('common:panel.actionsFor', { name: item.name || item.title })} items={[
+    ...(kind === 'projects' ? projectStatuses.filter((status) => status !== item.status).map((status) => ({ label: displayValue(status), onSelect: () => run(() => endpoints.update(kind, item._id, { status })) })) : []),
+    kind === 'projects' && { separator: 'delete' },
+    { label: t('common:delete'), icon: Trash2, danger: true, onSelect: () => remove(item) },
+  ]} />;
+  const add = <button type="button" className="btn-primary" onClick={() => setOpen(true)}><Plus size={16} />{t('common:dynamic.addItem', { item: t(`common:resources.${kind}.singular`) })}</button>;
+  const today = dayKey(new Date());
   return (
     <>
-      <PageHeader
-        eyebrow={_t(`common:resources.${kind}.eyebrow`)}
-        title={_t(`common:resources.${kind}.title`)}
-        description={_t(`common:resources.${kind}.description`)}
-        actions={
-          <button className="btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={17} />
-            {_t('common:add')}
-          </button>
-        }
-      />
-      {loading ? (
-        <Spinner />
-      ) : error ? (
-        <EmptyState icon={config.icon} title={_t('common:dynamic.itemUnavailable', { item: _t(`common:resources.${kind}.title`) })} description={error} />
+      <PageHeader title={title} actions={items.length > 0 && add} />
+      {loading ? <div className="panel"><SkeletonRows rows={4} /></div> : error ? <div className="panel"><ErrorState icon={Icon} title={t('common:dynamic.itemUnavailable', { item: title })} error={error} onRetry={reload} /></div> : !items.length ? (
+        <div className="panel"><EmptyState icon={Icon} title={t('common:dynamic.noItemsYet', { item: title })} description={t(`common:resources.${kind}.description`)} action={add} /></div>
+      ) : kind === 'notes' ? (
+        <section className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => (
+            <article key={item._id} className="panel p-4">
+              <div className="flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-sm font-semibold">{item.title}</h2><div className="-me-2 -mt-1.5">{menu(item)}</div></div>
+              <p className="mt-1 line-clamp-[12] whitespace-pre-line break-words text-sm leading-6 text-muted">{item.content || t('common:ui.emptyNote')}</p>
+              <p className="mt-3 text-xs text-muted">{t('common:ui.updated')} {formatDate(item.updatedAt)}</p>
+            </article>
+          ))}
+        </section>
       ) : (
-        <>
-          {items.length === 0 && (
-            <div className="panel">
-              <EmptyState
-                icon={config.icon}
-                title={_t('common:dynamic.noItemsYet', { item: _t(`common:resources.${kind}.title`) })}
-                description={_t('common:ui.addTheFirstOneWhenItIsUseful')}
-                action={
-                  <button className="btn-primary" onClick={() => setOpen(true)}>
-                    {_t('common:ui.addOne')}
-                  </button>
-                }
-              />
-            </div>
-          )}
-          <AnimatedList
-            as="section"
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-            items={items}
-            renderItem={(item) => (
-              <Card
-                key={item._id}
-                kind={kind}
-                item={item}
-                onRemove={() => remove(item._id)}
-                onLog={() => log(item._id)}
-              />
-            )}
-          />
-        </>
+        <section className="panel">
+          {items.map((item) => {
+            const done = kind === 'habits' && item.logs?.some((log) => log.date?.slice(0, 10) === today);
+            return (
+              <div key={item._id} className="list-row">
+                {kind === 'habits' && <button type="button" disabled={done} aria-label={`${t('common:ui.habitCheckedIn')}: ${item.name}`} onClick={() => run(() => endpoints.create(`habits/${item._id}/log`, { value: 1 }), 'common:ui.habitCheckedIn')} className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-full border', done ? 'border-success bg-success/10 text-success' : 'border-text/30 text-muted hover:border-primary hover:text-primary')}><Check size={16} /></button>}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{item.name}</p>
+                  <p className="truncate text-xs text-muted">{details[kind](item, t)}</p>
+                  {kind === 'contacts' && item.notes && <p className="truncate text-xs text-muted">{item.notes}</p>}
+                </div>
+                {kind === 'projects' && <StatusBadge tone={item.status === 'completed' ? 'success' : item.status === 'active' ? 'info' : 'neutral'}>{item.status}</StatusBadge>}
+                {menu(item)}
+              </div>
+            );
+          })}
+        </section>
       )}
-      <ResourceForm
-        key={kind}
-        kind={kind}
-        open={open}
-        onClose={() => setOpen(false)}
-        onSaved={reload}
-      />
+      <Modal open={open} onClose={() => setOpen(false)} title={t('common:dynamic.addItem', { item: t(`common:resources.${kind}.singular`) })}>{open && <ResourceForm key={kind} kind={kind} onClose={() => setOpen(false)} onSaved={reload} />}</Modal>
     </>
   );
 }

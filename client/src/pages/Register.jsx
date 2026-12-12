@@ -9,11 +9,9 @@ import { loginDestination } from '../utils/navigation.js';
 import { analytics } from '../analytics/client.js';
 import { EVENTS } from '../analytics/events.js';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
+import logo from '../marketing/assets/orbit-mark.webp';
 
-const focusRing =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EB4300]/70 focus-visible:ring-offset-2';
-const inputClass =
-  'w-full rounded-2xl border border-white/70 bg-white/60 py-3.5 pl-11 pr-4 text-base font-medium text-slate-800 outline-none transition-colors hover:bg-white/75 focus:border-[#EB4300]/80 focus:bg-white/90 focus:ring-2 focus:ring-[#EB4300]/20';
+const inputClass = 'field !h-11 !ps-10';
 
 export default function Register() {
   const { t, i18n } = useTranslation();
@@ -73,43 +71,31 @@ export default function Register() {
   if (user) return <Navigate to={registering.current ? '/onboarding?auto=1' : next} replace />;
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#f4f7fb] px-4 py-8 text-slate-800 sm:px-6 sm:py-12">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-[10%] top-0 h-[500px] w-[500px] rounded-full bg-orange-300/30 blur-[120px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-[10%] bottom-0 h-[500px] w-[500px] rounded-full bg-orange-200/20 blur-[120px]"
-      />
+    <main className="flex min-h-dvh items-center justify-center bg-[#f4f5f6] px-4 py-8 text-text sm:py-12">
 
-      <section className="relative z-10 w-full max-w-md overflow-hidden rounded-[2.5rem] border border-white/60 bg-white/40 p-6 shadow-xs backdrop-blur-[40px] saturate-150 sm:p-10">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent"
-        />
+      <section className="panel w-full max-w-[420px] p-6 sm:p-8">
 
         <header className="mb-8 flex items-center justify-between gap-3">
-          <Link to="/" className={`flex items-center gap-2.5 rounded-xl ${focusRing}`}>
-            <img src="/logo-orbit.png" alt="" className="h-9 w-9 object-contain" />
-            <span className="font-display text-2xl font-bold tracking-tight text-slate-900">
+          <Link to="/" className="flex items-center gap-2.5 rounded-lg">
+            <img src={logo} alt="" width="32" height="32" className="h-8 w-8 object-contain" />
+            <span className="font-display text-xl font-bold tracking-tight">
               Orbit
             </span>
           </Link>
           <LanguageSelector />
         </header>
 
-        <div className="mb-7">
-          <h1 className="font-display text-4xl font-extrabold tracking-wider text-slate-900 sm:text-4xl">
+        <div className="mb-6">
+          <h1 className="font-display text-2xl font-bold tracking-tight">
             {t('auth:createAccount')}
           </h1>
         </div>
 
-        <form onSubmit={submit} aria-busy={busy} className="space-y-5">
+        <form onSubmit={submit} aria-busy={busy} className="space-y-4">
           <div>
             <label
               htmlFor="register-name"
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="label"
             >
               {t('auth:fullName')}
             </label>
@@ -117,7 +103,7 @@ export default function Register() {
               <UserRound
                 size={18}
                 aria-hidden="true"
-                className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 id="register-name"
@@ -129,7 +115,7 @@ export default function Register() {
                 maxLength={120}
                 value={form.fullName}
                 onChange={(e) => updateField('fullName', e.target.value)}
-                className={`${inputClass} ps-11 pe-4`}
+                className={inputClass}
               />
             </div>
           </div>
@@ -137,7 +123,7 @@ export default function Register() {
           <div>
             <label
               htmlFor="register-password"
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="label"
             >
               {t('auth:password')}
             </label>
@@ -145,7 +131,7 @@ export default function Register() {
               <Lock
                 size={18}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 id="register-password"
@@ -159,7 +145,7 @@ export default function Register() {
                 aria-describedby="register-password-hint"
                 value={form.password}
                 onChange={(e) => updateField('password', e.target.value)}
-                className={`${inputClass} pr-12 text-left`}
+                className={`${inputClass} !pl-10 !pr-12 text-left`}
               />
               <button
                 type="button"
@@ -167,7 +153,7 @@ export default function Register() {
                 aria-label={toggleLabel}
                 aria-pressed={showPassword}
                 title={toggleLabel}
-                className={`absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100/70 hover:text-slate-800 ${focusRing}`}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-text"
               >
                 {showPassword ? (
                   <EyeOff size={19} aria-hidden="true" />
@@ -176,7 +162,7 @@ export default function Register() {
                 )}
               </button>
             </div>
-            <p id="register-password-hint" className="mt-2 text-xs leading-5 text-slate-500">
+            <p id="register-password-hint" className="mt-2 text-xs text-muted">
               {t('auth:passwordHint')}
             </p>
           </div>
@@ -184,7 +170,7 @@ export default function Register() {
           {error && (
             <p
               role="alert"
-              className="rounded-2xl border border-rose-200/80 bg-rose-50/80 p-3.5 text-sm font-medium leading-5 text-rose-700"
+              className="banner banner-danger"
             >
               {error}
             </p>
@@ -193,19 +179,19 @@ export default function Register() {
           <button
             type="submit"
             disabled={busy}
-            className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#EB4300] px-6 py-3.5 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#D63D00] active:bg-[#B93300] disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+            className="btn-primary !h-11 w-full !text-sm"
           >
             <span>{t(busy ? 'auth:creating' : 'auth:createAndContinue')}</span>
             {!busy && <ArrowRight size={17} className="rtl-flip" aria-hidden="true" />}
           </button>
         </form>
 
-        <footer className="mt-7 border-t border-white/60 pt-6 text-center">
-          <p className="text-sm font-medium leading-6 text-slate-600">
+        <footer className="mt-6 border-t border-border pt-5 text-center">
+          <p className="text-sm text-muted">
             {t('auth:alreadyAccount')}{' '}
             <Link
               to={`/login?next=${encodeURIComponent(next)}`}
-              className={`font-semibold text-[#EB4300] underline underline-offset-2 hover:text-[#D63D00] ${focusRing}`}
+              className="font-semibold text-primary hover:underline"
             >
               {t('auth:signIn')}
             </Link>

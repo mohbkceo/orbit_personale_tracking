@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import Events from './Events.jsx';
+import { MemoryRouter } from 'react-router-dom';
+import EventsPage from './Events.jsx';
 import { api } from '../api/client.js';
 import i18n from '../i18n/index.js';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
 
 vi.mock('../api/client.js', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 const event = { _id: 'one', externalId: '21', title: 'Algeria Tech Conference', provider: 'dzevent', startsAt: '2030-10-21T09:00:00.000Z', scheduleStatus: 'scheduled', orbitVisibility: { status: 'visible' }, categories: [], venue: { name: 'CIC Alger' }, providerUrl: 'https://www.dzevent.com/events/test' };
+// The open event lives in the address, so the page needs a router around it.
+const Events = () => <MemoryRouter><EventsPage /></MemoryRouter>;
 let follows;
 let customization;
 beforeEach(() => {

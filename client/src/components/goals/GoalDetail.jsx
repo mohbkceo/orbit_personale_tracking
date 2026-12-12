@@ -8,6 +8,7 @@ import { GoalForm } from './GoalForm.jsx';
 import { SavingsForm } from './SavingsForm.jsx';
 import { endpoints } from '../../api/client.js';
 import { useApp } from '../../context/useApp.js';
+import { useConfirm } from '../../context/ConfirmContext.js';
 import { useCapabilities } from '../../context/CapabilitiesContext.js';
 import { formatDate, formatMoney } from '../../utils/format.js';
 
@@ -15,7 +16,7 @@ function Step({ step, disabled, onChange, onRemove }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(step.title);
   return (
-    <div className="flex items-center gap-2 border-b border-border py-2">
+    <div className="flex items-center gap-2.5 py-1">
       <input
         aria-label={t('goals:unified.completeStep', { title: step.title })}
         type="checkbox"
@@ -32,7 +33,7 @@ function Step({ step, disabled, onChange, onRemove }) {
       >
         <input
           aria-label={t('goals:unified.stepTitle')}
-          className={`field min-w-0 ${step.completed ? 'text-muted line-through' : ''}`}
+          className={`field !border-transparent !px-2 hover:!border-border focus:!border-primary min-w-0 ${step.completed ? 'text-muted line-through' : ''}`}
           value={title}
           disabled={disabled}
           onChange={(event) => setTitle(event.target.value)}
@@ -62,6 +63,7 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
   const { t } = useTranslation();
   const { toast } = useApp();
   const { allowed } = useCapabilities();
+  const confirm = useConfirm();
   const [goal, setGoal] = useState(initialGoal);
   const [editing, setEditing] = useState(false);
   const [savings, setSavings] = useState(false);
@@ -85,7 +87,13 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
     }
   }
   async function remove() {
-    if (!window.confirm(t('goals:unified.confirmDelete'))) return;
+    if (
+      !(await confirm({
+        title: t('goals:unified.deleteGoal'),
+        message: t('goals:unified.confirmDelete'),
+      }))
+    )
+      return;
     setBusy(true);
     try {
       await endpoints.remove('goals', goal._id);
@@ -102,7 +110,6 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
   return (
     <Modal open title={goal.title} onClose={busy ? () => {} : onClose}>
       <div className="space-y-5">
-        <StatusBadge>{goal.status}</StatusBadge>
         <GoalSummary goal={goal} currency={currency} detail />
         {goal.description && (
           <p className="whitespace-pre-wrap break-words text-sm text-muted">{goal.description}</p>
@@ -152,7 +159,7 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
           </details>
         )}
         {goal.progressType === 'money' && allowed('accounts') && allowed('transactions') && (
-          <button className="btn-secondary w-full" onClick={() => setSavings(true)}>
+          <button className="btn-primary w-full" onClick={() => setSavings(true)}>
             {t('goals:ui.manageSavings')}
           </button>
         )}
@@ -166,8 +173,13 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
                 onChange={(input) =>
                   mutate(() => endpoints.update(`goals/${goal._id}/steps`, step._id, input))
                 }
-                onRemove={() => {
-                  if (window.confirm(t('goals:unified.confirmRemoveStep')))
+                onRemove={async () => {
+                  if (
+                    await confirm({
+                      title: t('goals:unified.confirmRemoveStep'),
+                      message: step.title,
+                    })
+                  )
                     mutate(() => endpoints.remove(`goals/${goal._id}/steps`, step._id));
                 }}
               />
@@ -222,10 +234,7 @@ export function GoalDetail({ initialGoal, onClose, onSaved, currency }) {
           </select>
         </label>
         {allowed('reminders') && (
-          <Link
-            className="block text-sm text-primary"
-            to={`/panel/reminders?entityType=goal&entityId=${goal._id}`}
-          >
+          <Link className="btn-link" to={`/panel/reminders?entityType=goal&entityId=${goal._id}`}>
             {t('navigation:reminders')}
           </Link>
         )}

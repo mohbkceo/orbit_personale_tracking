@@ -28,5 +28,37 @@ export const displayValue = (value, language) => {
   const key = `common:values.${String(value)}`;
   return i18n.exists(key, { lng: language || i18n.resolvedLanguage }) ? i18n.t(key, { lng: language || i18n.resolvedLanguage }) : String(value).replaceAll('_', ' ');
 };
+/** Built-in categories are stored in English; names people typed are shown as they are. */
+export const categoryName = (name) => name && i18n.exists(`common:categories.${name}`) ? i18n.t(`common:categories.${name}`) : name || '';
 export const todayInput = () => dayjs().format('YYYY-MM-DD');
+/** Due dates are stored as UTC midnight, so the calendar day is simply the date part. */
+export const dayKey = (date) => date ? new Date(date).toISOString().slice(0, 10) : '';
+const daysFromToday = (key) => Math.round((Date.parse(key) - Date.parse(todayInput())) / 86400000);
+/** "Today", "Tomorrow", "Yesterday", otherwise a short date. Accepts a `dayKey`. */
+export const formatDay = (key) => {
+  const distance = daysFromToday(key);
+  if (Math.abs(distance) > 1) return formatDate(`${key}T12:00:00.000Z`);
+  const text = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(distance, 'day');
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+};
+/** The calendar day of an instant in the person's timezone. */
+export const localDayKey = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: preferences.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(date));
+export const formatTime = (date) => new Intl.DateTimeFormat(locale(), { timeZone: preferences.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(date));
+/** "Today · 18:00" or "12 Jan 2027 · 18:00" for an instant. */
+export const formatMoment = (date) => date ? `${formatDay(localDayKey(date))} · ${formatTime(date)}` : i18n.t('noDate');
 export const cn = (...values) => values.filter(Boolean).join(' ');
+/** "Sun 20 Dec 2026 · 09:00", or a range when an event spans several days. */
+export const formatEventDates = (start, end) => {
+  const from = new Date(start);
+  if (Number.isNaN(from.getTime())) return i18n.t('noDate');
+  const to = end ? new Date(end) : null;
+  if (to && to > from && localDayKey(from) !== localDayKey(to)) return new Intl.DateTimeFormat(locale(), { timeZone: preferences.timezone, day: 'numeric', month: 'short', year: 'numeric' }).formatRange(from, to);
+  return `${new Intl.DateTimeFormat(locale(), { timeZone: preferences.timezone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(from)} · ${formatTime(from)}`;
+};
+/** "Today", "Tomorrow", "In 5 days" for the coming week, otherwise nothing. */
+export const formatSoon = (date) => {
+  const distance = daysFromToday(localDayKey(date));
+  if (distance < 0 || distance > 7) return '';
+  const text = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(distance, 'day');
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+};

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { validate } from '../middleware/validate.js';
-import { transactionInput, transactionUpdate } from '../validators/schemas.js';
+import { validate, validatePatch } from '../middleware/validate.js';
+import { transactionInput } from '../validators/schemas.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { success } from '../utils/api.js';
 import { archiveTransaction, createTransaction, listTransactions, updateTransaction } from '../services/financeService.js';
@@ -23,7 +23,7 @@ transactionRoutes.post('/', validate(transactionInput), asyncHandler(async (req,
   if (req.body.type === 'expense' || req.body.type === 'income') await assertFeature(req.user, req.body.type === 'expense' ? 'expenses' : 'income');
   return success(res, await createTransaction(req.user._id, req.body), 201);
 }));
-transactionRoutes.patch('/:id', validate(transactionUpdate), asyncHandler(async (req, res) => {
+transactionRoutes.patch('/:id', validatePatch(transactionInput), asyncHandler(async (req, res) => {
   const current = await Transaction.findOne({ _id: req.params.id, user: req.user._id, deletedAt: null }).select('type sourceEntityType').lean();
   if (!current) throw new AppError('Transaction not found', 404);
   if (current.sourceEntityType === 'Goal' || req.body.sourceEntityType === 'Goal') await assertFeature(req.user, 'goals');

@@ -6,9 +6,7 @@ import { useAuth } from '../context/useAuth.js';
 import { Spinner } from '../components/ui.jsx';
 import { loginDestination } from '../utils/navigation.js';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
-
-const focusRing =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EB4300]/70 focus-visible:ring-offset-2';
+import logo from '../marketing/assets/orbit-mark.webp';
 
 export default function Login() {
   const { t, i18n } = useTranslation();
@@ -55,44 +53,31 @@ export default function Login() {
   if (user) return <Navigate to={loginDestination(params.get('next'), access?.eligible)} replace />;
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#fff8f4] px-4 py-8 text-slate-800 sm:px-6 sm:py-12">
-      {/* Subtle background gradients */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-[10%] top-0 h-[500px] w-[500px] rounded-full bg-[#EB4300]/20 blur-[120px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-[10%] bottom-0 h-[500px] w-[500px] rounded-full bg-[#FFB18F]/25 blur-[120px]"
-      />
+    <main className="flex min-h-dvh items-center justify-center bg-[#f4f5f6] px-4 py-8 text-text sm:py-12">
 
-      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-[2.5rem] border border-white/60 bg-white/40 p-6 shadow-xs backdrop-blur-[40px] saturate-150 sm:p-10">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent"
-        />
+      <div className="panel w-full max-w-[420px] p-6 sm:p-8">
 
         <header className="mb-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <img src="/logo-orbit.png" alt="" className="h-9 w-9 object-contain" />
-            <span className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            <img src={logo} alt="" width="32" height="32" className="h-8 w-8 object-contain" />
+            <span className="font-display text-xl font-bold tracking-tight">
               Orbit
             </span>
           </div>
           <LanguageSelector />
         </header>
 
-        <div className="mb-7 pt-4">
-          <h1 className="font-display text-4xl font-extrabold tracking-wider text-slate-900 sm:text-4xl">
-            {t('auth:welcomeBack')} 👋
+        <div className="mb-6">
+          <h1 className="font-display text-2xl font-bold tracking-tight">
+            {t('auth:welcomeBack')}
           </h1>
         </div>
 
-        <form onSubmit={submit} aria-busy={busy} className="space-y-5">
+        <form onSubmit={submit} aria-busy={busy} className="space-y-4">
           <div>
             <label
               htmlFor="login-identifier"
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="label"
             >
               {t('auth:identifier')}
             </label>
@@ -100,7 +85,7 @@ export default function Login() {
               <Mail
                 aria-hidden="true"
                 size={18}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 id="login-identifier"
@@ -119,7 +104,7 @@ export default function Login() {
                   setIdentifier(event.target.value);
                   if (error) setError('');
                 }}
-                className="w-full rounded-2xl border border-white/70 bg-white/60 py-3.5 pl-11 pr-4 text-left text-base font-medium text-slate-800 outline-none transition-colors placeholder:text-slate-400 hover:bg-white/75 focus:border-[#EB4300]/80 focus:bg-white/90 focus:ring-2 focus:ring-[#EB4300]/20"
+                className="field !h-11 !pl-10 text-left"
               />
             </div>
           </div>
@@ -127,7 +112,7 @@ export default function Login() {
           <div>
             <label
               htmlFor="login-password"
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="label"
             >
               {t('auth:password')}
             </label>
@@ -135,7 +120,7 @@ export default function Login() {
               <Lock
                 aria-hidden="true"
                 size={18}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 id="login-password"
@@ -149,7 +134,7 @@ export default function Login() {
                   setPassword(event.target.value);
                   if (error) setError('');
                 }}
-                className="w-full rounded-2xl border border-white/70 bg-white/60 py-3.5 pl-11 pr-12 text-left text-base font-medium text-slate-800 outline-none transition-colors hover:bg-white/75 focus:border-[#EB4300]/80 focus:bg-white/90 focus:ring-2 focus:ring-[#EB4300]/20"
+                className="field !h-11 !pl-10 !pr-12 text-left"
               />
               <button
                 type="button"
@@ -157,7 +142,7 @@ export default function Login() {
                 aria-label={passwordToggleLabel}
                 aria-pressed={showPassword}
                 title={passwordToggleLabel}
-                className={`absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100/70 hover:text-slate-800 ${focusRing}`}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-text"
               >
                 {showPassword ? (
                   <EyeOff size={19} aria-hidden="true" />
@@ -171,7 +156,7 @@ export default function Login() {
           {error && (
             <p
               role="alert"
-              className="rounded-2xl border border-rose-200/80 bg-rose-50/80 p-3.5 text-sm font-medium leading-5 text-rose-700"
+              className="banner banner-danger"
             >
               {error}
             </p>
@@ -180,27 +165,27 @@ export default function Login() {
           <button
             type="submit"
             disabled={busy}
-            className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#EB4300] px-6 py-3.5 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#D63D00] active:bg-[#B93300] disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+            className="btn-primary !h-11 w-full !text-sm"
           >
             <span>{t(busy ? 'auth:signingIn' : 'auth:signIn')}</span>
             {!busy && <ArrowRight size={17} className="rtl-flip" aria-hidden="true" />}
           </button>
         </form>
 
-        <footer className="mt-7 space-y-3 border-t border-white/60 pt-6 text-center">
-          <p className="text-sm font-medium leading-6 text-slate-600">
+        <footer className="mt-6 space-y-3 border-t border-border pt-5 text-center">
+          <p className="text-sm text-muted">
             {t('auth:newToOrbit')}{' '}
             <Link
               to={`/register?next=${encodeURIComponent(params.get('next') || '/panel')}`}
-              className={`font-semibold text-[#EB4300] underline underline-offset-2 hover:text-[#C73900] ${focusRing}`}
+              className="font-semibold text-primary hover:underline"
             >
               {t('auth:createAnAccount')}
             </Link>
           </p>
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm text-muted">
             <Link
               to="/pricing"
-              className={`font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-800 ${focusRing}`}
+              className="font-semibold text-text hover:underline"
             >
               {t('auth:viewPlans')}
             </Link>

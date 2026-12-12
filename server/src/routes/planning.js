@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Bill, Subscription } from '../models/Planning.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validatePatch } from '../middleware/validate.js';
 import { requireFeature } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { success } from '../utils/api.js';
@@ -33,7 +33,7 @@ function crudRoutes(Model, schema, sort, entityType) {
   const router = Router();
   router.get('/', asyncHandler(async (req, res) => success(res, await Model.find({ user: req.user._id }).populate({ path: 'accountId', match: { user: req.user._id } }).sort(sort))));
   router.post('/', validate(schema), asyncHandler(async (req, res) => { if (req.body.accountId) await ensureAccount(req.user._id, req.body.accountId); const settings = await getSettingsDocument(req.user._id); const item = await Model.create({ ...req.body, user: req.user._id, reminderMode: req.body.reminderMode || settings.reminders?.defaultEntityModes?.[entityType] || 'automatic' }); await regenerateAutomaticReminderPlan(req.user._id, entityType, item._id); return success(res, item, 201); }));
-  router.patch('/:id', validate(schema.partial()), asyncHandler(async (req, res) => { if (req.body.accountId) await ensureAccount(req.user._id, req.body.accountId); const item = await Model.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, req.body, { new: true, runValidators: true }); if (!item) throw new AppError('Record not found', 404); if (['dueDate', 'nextBillingDate', 'targetDate', 'status', 'reminderMode'].some((key) => key in req.body)) await regenerateAutomaticReminderPlan(req.user._id, entityType, item._id); return success(res, item); }));
+  router.patch('/:id', validatePatch(schema), asyncHandler(async (req, res) => { if (req.body.accountId) await ensureAccount(req.user._id, req.body.accountId); const item = await Model.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, req.body, { new: true, runValidators: true }); if (!item) throw new AppError('Record not found', 404); if (['dueDate', 'nextBillingDate', 'targetDate', 'status', 'reminderMode'].some((key) => key in req.body)) await regenerateAutomaticReminderPlan(req.user._id, entityType, item._id); return success(res, item); }));
   router.delete('/:id', asyncHandler(async (req, res) => { const item = await Model.findOneAndDelete({ _id: req.params.id, user: req.user._id }); if (!item) throw new AppError('Record not found', 404); await cancelEntityReminders(req.user._id, entityType, item._id); return success(res, { deleted: true }); }));
   return router;
 }
@@ -54,11 +54,11 @@ goalRoutes.post('/', validate(goalInput), asyncHandler(async (req, res) => {
   const goal = await createGoal(req.user._id, req.body);
   return success(res, await getGoal(req.user._id, goal._id), 201);
 }));
-goalRoutes.patch('/:id', validate(goalInput.partial()), asyncHandler(async (req, res) => success(res, await updateGoal(req.user._id, req.params.id, req.body))));
+goalRoutes.patch('/:id', validatePatch(goalInput), asyncHandler(async (req, res) => success(res, await updateGoal(req.user._id, req.params.id, req.body))));
 goalRoutes.delete('/:id', asyncHandler(async (req, res) => { await deleteGoal(req.user._id, req.params.id); return success(res, { deleted: true }); }));
 const stepInput = z.object({ title: z.string().trim().min(1).max(240), completed: z.boolean().optional() });
 goalRoutes.post('/:id/steps', validate(stepInput), asyncHandler(async (req, res) => success(res, await changeGoalStep(req.user._id, req.params.id, null, req.body), 201)));
-goalRoutes.patch('/:id/steps/:stepId', validate(stepInput.partial()), asyncHandler(async (req, res) => success(res, await changeGoalStep(req.user._id, req.params.id, req.params.stepId, req.body))));
+goalRoutes.patch('/:id/steps/:stepId', validatePatch(stepInput), asyncHandler(async (req, res) => success(res, await changeGoalStep(req.user._id, req.params.id, req.params.stepId, req.body))));
 goalRoutes.delete('/:id/steps/:stepId', asyncHandler(async (req, res) => success(res, await changeGoalStep(req.user._id, req.params.id, req.params.stepId, {}, true))));
 
 for (const [action, type] of [['contribute', 'savings_contribution'], ['withdraw', 'savings_withdrawal']]) {

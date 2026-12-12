@@ -8,7 +8,7 @@ export function GoalSummary({ goal, currency, detail = false }) {
   const progress = goal.progress || calculateGoalProgress(goal);
   const money = (value) => formatMoney(value, goal.currency || currency);
   return (
-    <div className="space-y-3 text-sm">
+    <div className="space-y-2 text-sm">
       {progress.progressType === 'money' && (
         <>
           <p className="font-semibold" dir="auto">
@@ -18,7 +18,7 @@ export function GoalSummary({ goal, currency, detail = false }) {
               {goal.targetAmount > 0 ? money(goal.targetAmount) : t('goals:unified.noTarget')}
             </span>
           </p>
-          {goal.targetAmount > 0 && (
+          {detail && goal.targetAmount > 0 && (
             <p className="text-muted">
               {t('goals:unified.remainingAmount', { amount: money(progress.remaining) })}
             </p>
@@ -43,19 +43,20 @@ export function GoalSummary({ goal, currency, detail = false }) {
         </>
       )}
       {progress.percentage !== null && (
-        <div>
+        <div className="flex items-center gap-3">
           <AnimatedProgress
             value={progress.percentage}
             label={t('goals:unified.progress')}
-            className="h-2"
+            className="h-1.5 flex-1"
           />
-          <span className="mt-1 block text-xs text-muted">
+          <span className="text-xs font-medium tabular-nums text-muted">
             {formatNumber(Math.round(progress.percentage))}%
           </span>
         </div>
       )}
       {progress.progressType === 'money' &&
         goal.status === 'active' &&
+        (detail || progress.paceStatus) &&
         goal.targetAmount > 0 &&
         progress.remaining > 0 && (
           <>

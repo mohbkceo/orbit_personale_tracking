@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Spinner } from './components/ui.jsx';
 import { AuthProvider, AdminAuthProvider } from './context/AuthContext.jsx';
@@ -9,6 +9,7 @@ import { AdvertisingConsent } from './analytics/AdvertisingConsent.jsx';
 import { meta } from './analytics/meta.js';
 import { FeatureGate } from './components/FeatureGate.jsx';
 import { useTranslation } from 'react-i18next';
+import { surfaceForPath } from './utils/surface.js';
 
 function LocaleGate() {
   const { loading } = useAuth();
@@ -101,6 +102,7 @@ function AdminProtectedRoute({ children, superOnly = false }) {
 export default function App() {
   const location = useLocation();
   const { i18n } = useTranslation();
+  useLayoutEffect(() => { document.documentElement.dataset.surface = surfaceForPath(location.pathname); }, [location.pathname]);
   useEffect(() => {
     const admin = location.pathname.startsWith('/admin');
     const language = admin ? 'en' : i18n.resolvedLanguage === 'ar' ? 'ar' : 'en';

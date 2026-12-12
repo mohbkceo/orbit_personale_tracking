@@ -3,7 +3,7 @@ import { TRANSACTION_TYPES } from '../models/Transaction.js';
 import { APPEARANCE_VALUES } from '../config/appearance.js';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
-const optionalDate = z.union([z.coerce.date(), z.literal(''), z.null()]).optional().transform((value) => value || null);
+const optionalDate = z.union([z.literal(''), z.null(), z.coerce.date()]).optional().transform((value) => value || null);
 const optionalId = z.union([id, z.literal(''), z.null()]).optional().transform((value) => value || null);
 const reminderMode = z.enum(['automatic', 'custom', 'off']);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -24,8 +24,6 @@ export const transactionInput = z.object({
   tags: z.array(z.string()).default([]), notes: z.string().max(2000).default(''), recurring: z.boolean().default(false),
   saleDetails: z.object({ business: z.string().max(120).optional(), product: z.string().max(240).optional(), quantity: z.coerce.number().int().min(1).optional(), customerName: z.string().max(120).optional() }).optional(),
 });
-
-export const transactionUpdate = transactionInput.partial();
 
 export const debtInput = z.object({
   personName: z.string().trim().min(1).max(120), personId: id.nullish(), type: z.enum(['receivable', 'payable']),
@@ -51,8 +49,6 @@ export const taskInput = z.object({
   nextAction: z.string().trim().max(500).optional(), estimatedMinutes: z.coerce.number().int().min(1).max(10080).nullish(),
 });
 
-export const taskUpdate = taskInput.partial();
-
 export const settingsInput = z.object({
   language: z.enum(['en', 'ar']).optional(),
   name: z.string().max(100).optional(), timezone: timezone.optional(), defaultCurrency: z.string().length(3).optional(),
@@ -76,7 +72,7 @@ export const settingsInput = z.object({
 });
 
 const recurrence = z.object({ frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']), interval: z.coerce.number().int().min(1).max(365).default(1), daysOfWeek: z.array(z.coerce.number().int().min(0).max(6)).max(7).optional(), dayOfMonth: z.coerce.number().int().min(1).max(31).optional(), startDate: z.coerce.date().optional(), endDate: z.coerce.date().optional() }).refine((value) => !value.endDate || !value.startDate || value.endDate >= value.startDate, 'End date must follow start date');
-const reminderBase = z.object({
+export const reminderBase = z.object({
   title: z.string().trim().min(1).max(180), message: z.string().max(2000).optional(),
   entityType: z.enum(['task', 'debt', 'bill', 'subscription', 'goal', 'custom']).default('custom'), entityId: id.nullish(),
   purpose: z.enum(['prepare', 'act', 'follow_up', 'review']).optional(), priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
@@ -90,4 +86,3 @@ export const reminderInput = reminderBase.superRefine((value, context) => {
   if (value.trigger.type === 'recurring' && !value.trigger.recurrence?.frequency) context.addIssue({ code: 'custom', path: ['trigger'], message: 'A recurrence rule is required' });
   if (value.trigger.at.getTime() <= Date.now() - 60000) context.addIssue({ code: 'custom', path: ['trigger'], message: 'Choose a future reminder time' });
 });
-export const reminderUpdate = reminderBase.partial();

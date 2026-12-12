@@ -138,11 +138,13 @@ export async function getReminder(userId, id) {
 export async function listReminders(userId, query = {}) {
   const { page, limit, skip } = pagination(query);
   const filter = { user: userId, archived: false };
+  if (query.view === 'open') filter.status = { $in: ['scheduled', 'active', 'snoozed', 'waiting'] };
+  if (query.view === 'history') filter.status = { $in: ['completed', 'cancelled', 'expired', 'suppressed'] };
   if (query.status) filter.status = query.status;
   if (query.entityType) filter.entityType = query.entityType;
   if (query.entityId) filter.entityId = query.entityId;
   const [data, total] = await Promise.all([
-    Reminder.find(filter).sort({ nextTriggerAt: 1 }).skip(skip).limit(limit),
+    Reminder.find(filter).sort(query.view === 'history' ? { updatedAt: -1 } : { nextTriggerAt: 1 }).skip(skip).limit(limit),
     Reminder.countDocuments(filter),
   ]);
   return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };

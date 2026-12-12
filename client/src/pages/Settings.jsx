@@ -1,423 +1,303 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  Bot,
-  Bell,
-  CalendarDays,
-  Database,
-  Compass,
-  Globe2,
-  Palette,
-  Save,
-  ShieldCheck,
-  UserRound,
-} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Bell, CalendarDays, Download, Globe2, Palette, Send, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react';
 import { api, endpoints } from '../api/client.js';
 import { useApp } from '../context/useApp.js';
 import { useAuth } from '../context/useAuth.js';
-import { EmptyState, PageHeader, Spinner, StatusBadge } from '../components/ui.jsx';
+import { useCapabilities } from '../context/CapabilitiesContext.js';
+import { useTelegram } from '../context/TelegramContext.js';
+import { Banner, Card, Disclosure, ErrorState, PageHeader, SkeletonPage, StatusBadge, SwitchRow } from '../components/ui.jsx';
 import { AppearancePicker } from '../appearance/AppearancePicker.jsx';
 import { normalizeAppearance } from '../appearance/themes.js';
-import EventPreferences from './EventPreferences.jsx';
-import { useTelegram } from '../context/TelegramContext.js';
-import { Link } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
-import { displayValue, formatDate, formatDateTime } from '../utils/format.js';
+import { cn, displayValue, formatDate, formatDateTime, formatNumber } from '../utils/format.js';
+import EventPreferences from './EventPreferences.jsx';
 
 const tabs = [
   ['general', Globe2],
   ['appearance', Palette],
-  ['telegram', Bot],
   ['reminders', Bell],
-  ['events', CalendarDays],
+  ['telegram', Send],
+  ['events', CalendarDays, 'events'],
   ['account', UserRound],
-  ['data', Database],
-  ['security', ShieldCheck],
 ];
-function Section({ title, description, children }) {
+// The part of the settings document this page edits and saves together.
+const editable = ['name', 'timezone', 'defaultCurrency', 'dateFormat', 'weekStartsOn', 'appearance', 'expenseCategories', 'incomeCategories', 'telegram', 'reminders'];
+const pick = (form) => Object.fromEntries(editable.map((key) => [key, form[key]]));
+const timezones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } };
+
+function TimeRange({ label, start, end, onStart, onEnd, disabled }) {
+  const { t } = useTranslation();
   return (
-    <section className="panel p-5 sm:p-6">
-      <div className="mb-5 border-b border-border pb-4">
-        <h2 className="font-display text-lg font-bold">{title}</h2>
-        <p className="mt-1 text-xs text-muted">{description}</p>
+    <fieldset disabled={disabled}>
+      <legend className="label">{label}</legend>
+      <div className="flex items-center gap-2">
+        <input className="field" type="time" aria-label={`${label}: ${t('settings:ui.activeFrom')}`} value={start} onChange={onStart} />
+        <span aria-hidden="true" className="text-muted">–</span>
+        <input className="field" type="time" aria-label={`${label}: ${t('settings:ui.activeUntil')}`} value={end} onChange={onEnd} />
       </div>
-      {children}
-    </section>
+    </fieldset>
+  );
+}
+
+function General({ form, set }) {
+  const { t } = useTranslation();
+  const zones = useMemo(timezones, []);
+  return (
+    <>
+      <Card title={t('language')} description={t('settings:languageHelp')}><div className="pt-2"><LanguageSelector /></div></Card>
+      <Card title={t('settings:generalPreferences')} description={t('settings:generalDescription')}>
+        <div className="grid gap-4 pt-2 sm:grid-cols-2">
+          <label><span className="label">{t('settings:workspaceName')}</span><input className="field" maxLength={100} value={form.name || ''} onChange={set('name')} /></label>
+          <label><span className="label">{t('timezone')}</span><input className="field" list="timezones" value={form.timezone || ''} onChange={set('timezone')} /><datalist id="timezones">{zones.map((zone) => <option key={zone} value={zone} />)}</datalist></label>
+          <label><span className="label">{t('defaultCurrency')}</span><input minLength="3" maxLength="3" className="field uppercase" value={form.defaultCurrency || ''} onChange={set('defaultCurrency')} /></label>
+          <label><span className="label">{t('dateFormat')}</span><select className="field" value={form.dateFormat || 'DD MMM YYYY'} onChange={set('dateFormat')}><option value="DD MMM YYYY">{t('settings:ui.ddMmmYyyy')}</option><option value="MM/DD/YYYY">{t('settings:ui.mmDdYyyy')}</option><option value="YYYY-MM-DD">{t('settings:ui.yyyyMmDd')}</option></select></label>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function ReminderSettings({ form, onReminder }) {
+  const { t } = useTranslation();
+  const reminders = form.reminders || {};
+  const enabled = reminders.enabled ?? true;
+  return (
+    <>
+      <Card title={t('settings:reminders')} description={t('settings:ui.chooseWhetherScheduledRemindersAndTaskDigestsAreSent')}>
+        <div className="divide-y divide-border pt-1">
+          <SwitchRow label={t('settings:ui.remindersEnabled')} checked={enabled} onChange={onReminder('enabled')} />
+          <SwitchRow label={t('settings:ui.automaticReminders')} disabled={!enabled} checked={reminders.automaticEnabled ?? true} onChange={onReminder('automaticEnabled')} />
+          <SwitchRow label={t('settings:panel.deliverTelegram')} disabled={!enabled} checked={reminders.deliveryChannels?.telegram ?? true} onChange={onReminder('telegram', 'deliveryChannels')} />
+          <SwitchRow label={t('settings:panel.deliverWeb')} disabled={!enabled} checked={reminders.deliveryChannels?.web ?? true} onChange={onReminder('web', 'deliveryChannels')} />
+        </div>
+      </Card>
+      <Card title={t('settings:ui.activeAndQuietHours')} description={t('common:dynamic.scheduledIn', { time: form.timezone })}>
+        <div className="space-y-3 pt-2">
+          <TimeRange label={t('settings:panel.activeHours')} start={reminders.activeHours?.start || '08:00'} end={reminders.activeHours?.end || '22:00'} onStart={onReminder('start', 'activeHours')} onEnd={onReminder('end', 'activeHours')} />
+          <SwitchRow label={t('settings:ui.quietHoursEnabled')} checked={reminders.quietHours?.enabled ?? true} onChange={onReminder('enabled', 'quietHours')} />
+          {(reminders.quietHours?.enabled ?? true) && <TimeRange label={t('settings:panel.quietHours')} start={reminders.quietHours?.start || '22:00'} end={reminders.quietHours?.end || '08:00'} onStart={onReminder('start', 'quietHours')} onEnd={onReminder('end', 'quietHours')} />}
+        </div>
+      </Card>
+      <div className="panel p-4">
+        <Disclosure label={t('settings:panel.advancedReminders')}>
+          <SwitchRow label={t('settings:ui.incompleteFollowUps')} description={t('settings:ui.keepIncompleteCuesUsefulWithoutRepeatedNoise')} checked={reminders.incompleteFollowUpsEnabled ?? true} onChange={onReminder('incompleteFollowUpsEnabled')} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label><span className="label">{t('settings:ui.maximumAutomaticFollowUps')}</span><input className="field" type="number" min="0" max="5" value={reminders.maxAutomaticFollowUps ?? 2} onChange={onReminder('maxAutomaticFollowUps')} /></label>
+            <label><span className="label">{t('settings:ui.minimumSpacingMinutes')}</span><input className="field" type="number" min="0" max="1440" value={reminders.minimumReminderSpacingMinutes ?? 120} onChange={onReminder('minimumReminderSpacingMinutes')} /></label>
+          </div>
+          <fieldset>
+            <legend className="text-sm font-semibold">{t('settings:ui.defaultEntityBehavior')}</legend>
+            <p className="mb-3 mt-0.5 text-xs text-muted">{t('settings:ui.existingItemsMayHaveTheirOwnReminderMode')}</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {['task', 'debt', 'bill', 'subscription', 'goal'].map((type) => (
+                <label key={type}><span className="label">{displayValue(type)}</span><select className="field" value={reminders.defaultEntityModes?.[type] || 'automatic'} onChange={onReminder(type, 'defaultEntityModes')}>{['automatic', 'custom', 'off'].map((mode) => <option key={mode} value={mode}>{displayValue(mode)}</option>)}</select></label>
+              ))}
+            </div>
+          </fieldset>
+        </Disclosure>
+      </div>
+    </>
+  );
+}
+
+function TelegramSettings({ form, accounts, onTelegram }) {
+  const { t } = useTranslation();
+  const { toast } = useApp();
+  const { status, setOpen } = useTelegram();
+  const [promotional, setPromotional] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get('/message-preferences').then((result) => setPromotional(result.data.promotionalTelegram)).catch(() => {}); }, []);
+  async function savePromotional(event) {
+    const next = event.target.checked;
+    setBusy(true);
+    try { setPromotional((await api.put('/message-preferences', { promotionalTelegram: next })).data.promotionalTelegram); }
+    catch (error) { toast(error.message, 'error'); }
+    finally { setBusy(false); }
+  }
+  const telegram = form.telegram || {};
+  return (
+    <>
+      <section className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="min-w-0">
+          <h2 className="card-title flex items-center gap-2">{t('settings:telegram')}<StatusBadge tone={status?.connected ? 'success' : 'neutral'}>{t(status?.connected ? 'common:connected' : 'common:notConnected')}</StatusBadge></h2>
+          <p className="mt-1 text-xs text-muted">{status?.connected ? <><bdi dir="ltr">@{status.telegramUsername || t('settings:ui.telegramUser')}</bdi> · {t('settings:ui.linked2')} {formatDate(status.linkedAt)}</> : t('settings:ui.sendOrdinaryMessagesToOrbitFromTelegram')}</p>
+        </div>
+        <button type="button" className={status?.connected ? 'btn-secondary' : 'btn-primary'} onClick={() => setOpen(true)}>{t(status?.connected ? 'settings:ui.manageConnection' : 'settings:ui.connectTelegram')}</button>
+      </section>
+      <Card title={t('settings:panel.telegramAccounts')} description={t('settings:panel.telegramAccountsHelp')}>
+        <div className="grid gap-4 pt-2 sm:grid-cols-2">
+          {[['defaultExpenseAccount', 'settings:ui.defaultExpenseAccount'], ['defaultIncomeAccount', 'settings:ui.defaultIncomeAccount']].map(([key, label]) => (
+            <label key={key}><span className="label">{t(label)}</span><select className="field" value={telegram[key] || ''} onChange={onTelegram(key)}><option value="">{t('settings:ui.chooseAccount')}</option>{accounts.map((account) => <option key={account._id} value={account._id}>{account.name}</option>)}</select></label>
+          ))}
+        </div>
+      </Card>
+      {status?.connected && (!telegram.defaultExpenseAccount || !telegram.defaultIncomeAccount) && (
+        <Banner tone="warning" icon={TriangleAlert}>
+          {!telegram.defaultExpenseAccount && <p>{t('settings:ui.chooseADefaultExpenseAccountForTelegramExpensesAndOutgoingDebtPa')}</p>}
+          {!telegram.defaultIncomeAccount && <p>{t('settings:ui.chooseADefaultIncomeAccountForTelegramSalesIncomeAndIncomingDebt')}</p>}
+        </Banner>
+      )}
+      <Card title={t('settings:ui.scheduledSummaries')} description={t('settings:ui.sentInYourConfiguredTimezone')}>
+        <div className="divide-y divide-border pt-1">
+          {[['morningSummaryEnabled', 'morningSummaryTime', 'settings:panel.morningSummary'], ['dailySummaryEnabled', 'dailySummaryTime', 'settings:panel.dailyWrapUp']].map(([enabled, time, label]) => (
+            <div key={enabled} className="flex min-h-14 flex-wrap items-center gap-x-4">
+              <div className="flex-1"><SwitchRow label={t(label)} checked={Boolean(telegram[enabled])} onChange={onTelegram(enabled)} /></div>
+              {telegram[enabled] && <input type="time" aria-label={t(label)} className="field !w-32" value={telegram[time] || ''} onChange={onTelegram(time)} />}
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card title={t('settings:promotionalTelegramTitle')} description={t('settings:promotionalTelegramDescription')}><SwitchRow label={t('settings:promotionalTelegramConsent')} checked={promotional} disabled={busy} onChange={savePromotional} /></Card>
+      <div className="panel p-4">
+        <Disclosure label={t('settings:ui.quickSyntax')}>
+          <div className="space-y-2 text-sm text-muted">
+            <p>{t('settings:ui.tTaskDinIncomingDebtDoutOutgoingDebtSSaleEExpenseIIncome')}</p>
+            <p className="font-mono text-xs leading-6" dir="auto">{t('settings:ui.tCallSupplierTomorrow')}<br />{t('settings:ui.dinAhmed5000')}<br />{t('settings:ui.s12500StandX3')}</p>
+          </div>
+        </Disclosure>
+      </div>
+    </>
+  );
+}
+
+function AccountSettings() {
+  const { t } = useTranslation();
+  const { toast } = useApp();
+  const { user, access, refresh, logout } = useAuth();
+  const { allowed } = useCapabilities();
+  const [busy, setBusy] = useState(false);
+  const subscription = access?.subscription;
+  const remaining = subscription?.expiresAt && Math.max(0, Math.ceil((new Date(subscription.expiresAt).getTime() - Date.now()) / 86400000));
+  async function saveGender(event) {
+    setBusy(true);
+    try { await api.patch('/auth/me', { gender: event.target.value }); await refresh(); toast(t('settings:ui.profileUpdated')); }
+    catch (error) { toast(error.message, 'error'); }
+    finally { setBusy(false); }
+  }
+  const row = (label, value) => <div className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 py-2.5 text-sm"><dt className="text-muted">{label}</dt><dd className="min-w-0 break-words font-medium">{value}</dd></div>;
+  return (
+    <>
+      <Card title={t('settings:panel.profile')}>
+        <dl className="divide-y divide-border">
+          {row(t('settings:ui.name'), user?.fullName)}
+          {row(t('auth:phone'), <bdi dir="ltr">{user?.phone || '—'}</bdi>)}
+          {row(t('settings:ui.email'), user?.email || '—')}
+        </dl>
+        {!user?.email && <p className="mb-3 text-xs text-muted">{t('auth:recoveryLimitation')}</p>}
+        <label className="mt-2 block max-w-xs"><span className="label">{t('settings:ui.aboutYou')}</span><select className="field" disabled={busy} value={user?.gender || ''} onChange={saveGender}><option value="" disabled>{t('settings:ui.chooseGender')}</option><option value="MALE">{t('settings:ui.male')}</option><option value="FEMALE">{t('settings:ui.female')}</option></select><span className="mt-1 block text-xs text-muted">{t('settings:ui.usedOnlyToOrderWorkspaceStyleRecommendations')}</span></label>
+      </Card>
+      <Card title={t('settings:ui.plan')} actions={<Link to="/subscribe" className="btn-secondary btn-sm">{t('subscribe:explorePlans')}</Link>}>
+        <dl className="divide-y divide-border">
+          {row(t('settings:ui.plan'), subscription?.planSnapshot?.name || t('settings:ui.free'))}
+          {row(t('settings:ui.access'), displayValue(access?.eligible ? 'active' : access?.reason || 'no_access'))}
+          {subscription?.activatedAt && row(t('settings:ui.activated'), formatDateTime(subscription.activatedAt))}
+          {row(t('settings:ui.expires'), subscription?.expiresAt ? `${formatDate(subscription.expiresAt)} · ${t('settings:panel.daysLeft', { number: formatNumber(remaining) })}` : t('settings:ui.never'))}
+        </dl>
+      </Card>
+      {allowed('export-data') && (
+        <Card title={t('settings:ui.exportYourData')} description={t('settings:ui.onlyYourOwnRecordsAreIncluded')}>
+          <div className="flex flex-wrap gap-2 pt-2">
+            {[['transactions', 'navigation:transactions'], ['debts', 'navigation:debts'], ['tasks', 'navigation:tasks']].filter(([key]) => allowed(key)).map(([resource, label]) => <a key={resource} href={`/api/export/${resource}?format=csv`} className="btn-secondary"><Download size={15} />{t('settings:panel.csv', { name: t(label) })}</a>)}
+            <a href="/api/export/all" className="btn-secondary"><Download size={15} />{t('settings:panel.backup')}</a>
+          </div>
+        </Card>
+      )}
+      <Card title={t('settings:ui.accountSecurity')} actions={<button type="button" className="btn-secondary btn-sm" onClick={logout}>{t('logout')}</button>}>
+        <div className="space-y-2 pt-1 text-sm leading-6 text-muted">
+          <p>{t('settings:ui.orbitUsesAPasswordProtectedAccountAndAnHttponlySessionCookieYour')}</p>
+          <p>{t('settings:ui.accessIsCheckedOnEveryProtectedApiRequestExpirationDoesNotEraseY')}</p>
+          <p>{t('settings:ui.theTelegramBotTokenIsManagedByThePlatformAndIsNeverShownInUserSe')}</p>
+        </div>
+      </Card>
+    </>
   );
 }
 
 export default function Settings() {
-  const { t: _t } = useTranslation();
   const { t } = useTranslation();
   const { toast, setSettings } = useApp();
-  const { user, access, refresh } = useAuth();
-  const { status: telegram, link, setOpen: openTelegram, refresh: refreshTelegram } = useTelegram();
-  const [tab, setTab] = useState('general');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [accounts, setAccounts] = useState([]);
+  const { user } = useAuth();
+  const { allowed } = useCapabilities();
+  const [params, setParams] = useSearchParams();
+  const available = tabs.filter(([, , feature]) => !feature || allowed(feature));
+  const tab = available.some(([id]) => id === params.get('tab')) ? params.get('tab') : 'general';
+  const [saved, setSaved] = useState(null);
   const [form, setForm] = useState(null);
-  const [gender, setGender] = useState(user?.gender || '');
-  const [promotionalTelegram, setPromotionalTelegram] = useState(false);
-  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const [accounts, setAccounts] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const savedAppearance = useRef(null);
-  useEffect(() => {
-    api.get('/message-preferences').then((result) => setPromotionalTelegram(result.data.promotionalTelegram)).catch(() => {});
+  const receive = (value) => {
+    const next = { ...value, appearance: normalizeAppearance(value.appearance, value.theme) };
+    savedAppearance.current = next.appearance;
+    setSaved(next);
+    setForm(next);
+  };
+  const load = () => {
+    setError('');
     Promise.all([api.get('/settings'), endpoints.list('accounts').catch(() => ({ data: [] }))])
-      .then(([settings, accountList]) => {
-        savedAppearance.current = normalizeAppearance(settings.data.appearance, settings.data.theme);
-        setForm(settings.data);
-        setAccounts(accountList.data);
-      })
-      .catch((error) => toast(error.message, 'error'))
-      .finally(() => setLoading(false));
-  }, [toast]);
+      .then(([settings, list]) => { receive(settings.data); setAccounts(list.data); })
+      .catch((failure) => setError(failure.message));
+  };
+  useEffect(load, []);
+  // Preview a theme live; leaving without saving puts the saved one back.
   useEffect(() => { if (form?.appearance) setSettings((current) => ({ ...current, appearance: form.appearance })); }, [form?.appearance, setSettings]);
   useEffect(() => () => { if (savedAppearance.current) setSettings((current) => ({ ...current, appearance: savedAppearance.current })); }, [setSettings]);
-  useEffect(() => { setGender(user?.gender || ''); }, [user?.gender]);
-  const set = (key) => (event) => setForm((value) => ({ ...value, [key]: event.target.value }));
-  const onTelegram = (key) => (event) =>
-    setForm((value) => ({
-      ...value,
-      telegram: {
-        ...value.telegram,
-        [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value,
-      },
-    }));
-  const onReminder = (key, group) => (event) => setForm((value) => ({
-    ...value,
-    reminders: group ? { ...value.reminders, [group]: { ...value.reminders?.[group], [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value } } : { ...value.reminders, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value },
-  }));
+  const dirty = useMemo(() => Boolean(form && saved) && JSON.stringify(pick(form)) !== JSON.stringify(pick(saved)), [form, saved]);
+  const read = (event) => event.target.type === 'checkbox' ? event.target.checked : event.target.value;
+  const set = (key) => (event) => { const value = read(event); setForm((current) => ({ ...current, [key]: value })); };
+  const onTelegram = (key) => (event) => { const value = read(event); setForm((current) => ({ ...current, telegram: { ...current.telegram, [key]: value } })); };
+  const onReminder = (key, group) => (event) => {
+    const value = read(event);
+    setForm((current) => ({ ...current, reminders: group ? { ...current.reminders, [group]: { ...current.reminders?.[group], [key]: value } } : { ...current.reminders, [key]: value } }));
+  };
   async function save() {
     setBusy(true);
     try {
-      const {
-        name,
-        timezone,
-        defaultCurrency,
-        dateFormat,
-        weekStartsOn,
-        appearance,
-        expenseCategories,
-        incomeCategories,
-        telegram: preferences,
-        reminders,
-      } = form;
-      const response = await api.patch('/settings', {
-        name,
-        timezone,
-        defaultCurrency,
-        dateFormat,
-        weekStartsOn,
-        appearance,
-        expenseCategories,
-        incomeCategories,
-        telegram: preferences,
-        reminders,
-      });
-      setForm(response.data);
-      savedAppearance.current = response.data.appearance;
+      const response = await api.patch('/settings', pick(form));
+      receive(response.data);
       setSettings(response.data);
-      if (gender && gender !== user?.gender) { await api.patch('/auth/me', { gender }); await refresh(); }
       toast(t('saved'));
-    } catch (error) {
-      toast(error.message, 'error');
+    } catch (failure) {
+      toast(failure.message, 'error');
     } finally {
       setBusy(false);
     }
   }
-  async function saveGender() {
-    setBusy(true);
-    try { await api.patch('/auth/me', { gender }); await refresh(); toast(_t('settings:ui.profileUpdated')); }
-    catch (error) { toast(error.message, 'error'); }
-    finally { setBusy(false); }
-  }
-  if (loading) return <Spinner label={t('loading')} />;
-  if (!form)
-    return (
-      <EmptyState
-        icon={ShieldCheck}
-        title={t('unavailable')}
-        description={t('unavailableDetail')}
-      />
-    );
+  if (error) return <div className="panel"><ErrorState icon={ShieldCheck} title={t('unavailable')} error={error} onRetry={load} /></div>;
+  if (!form) return <SkeletonPage />;
   return (
     <>
-      <PageHeader
-        eyebrow={t('workspace')}
-        title={t('settings:title')}
-        description={t('settings:description')}
-        actions={
-          <button disabled={busy} className="btn-primary" onClick={save}>
-            <Save size={16} />
-            {t(busy ? 'saving' : 'save')}
-          </button>
-        }
-      />
-      <div className="grid gap-5 lg:grid-cols-[210px_1fr]">
-        <nav className="panel-flat h-fit p-2">
-          {tabs.map(([id, Icon]) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold ${tab === id ? 'bg-selected text-primary' : 'text-muted hover:bg-hover'}`}
-            >
-              <Icon size={17} />
+      <PageHeader title={t('settings:title')} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[200px_minmax(0,720px)]">
+        <nav aria-label={t('settings:title')} className="tab-list lg:sticky lg:top-20 lg:flex-col">
+          {available.map(([id, Icon]) => (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setParams(id === 'general' ? {} : { tab: id }, { replace: true })} className={cn('tab lg:w-full', tab === id && 'text-text')}>
+              <Icon size={16} className={tab === id ? 'text-primary' : ''} />
               {t(`settings:${id === 'account' ? 'accountAccess' : id}`)}
             </button>
           ))}
         </nav>
-        <div className="space-y-4">
-          {tab === 'general' && <section className="panel flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="flex items-center gap-2 font-display text-lg font-bold"><Compass size={19} className="text-primary" /> {t('gettingStarted')}</h2><p className="mt-1 text-sm text-muted">{t('settings:gettingStartedDescription')}</p></div><Link to="/onboarding" className="btn-secondary shrink-0">{t('openGuide')}</Link></section>}
+        <div className="min-w-0 space-y-4">
+          {tab === 'general' && <General form={form} set={set} />}
+          {tab === 'appearance' && <Card title={t('settings:appearance')} description={t('settings:ui.previewYourWorkspaceNowThenSaveYourChanges')}><div className="pt-3"><AppearancePicker appearance={form.appearance} gender={user?.gender} onChange={(appearance) => setForm((value) => ({ ...value, appearance }))} /></div></Card>}
+          {tab === 'reminders' && <ReminderSettings form={form} onReminder={onReminder} />}
+          {tab === 'telegram' && <TelegramSettings form={form} accounts={accounts} onTelegram={onTelegram} />}
           {tab === 'events' && <EventPreferences />}
-          {tab === 'general' && (
-            <Section
-              title={t('settings:generalPreferences')}
-              description={t('settings:generalDescription')}
-            >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label>
-                  <span className="label">{t('settings:workspaceName')}</span>
-                  <input className="field" value={form.name || ''} onChange={set('name')} />
-                </label>
-                <label>
-                  <span className="label">{t('timezone')}</span>
-                  <input className="field" value={form.timezone || ''} onChange={set('timezone')} />
-                </label>
-                <label>
-                  <span className="label">{t('defaultCurrency')}</span>
-                  <input
-                    maxLength="3"
-                    className="field uppercase"
-                    value={form.defaultCurrency || ''}
-                    onChange={set('defaultCurrency')}
-                  />
-                </label>
-                <label>
-                  <span className="label">{t('dateFormat')}</span>
-                  <select
-                    className="field"
-                    value={form.dateFormat || 'DD MMM YYYY'}
-                    onChange={set('dateFormat')}
-                  >
-                    <option value="DD MMM YYYY">{_t('settings:ui.ddMmmYyyy')}</option>
-                    <option value="MM/DD/YYYY">{_t('settings:ui.mmDdYyyy')}</option>
-                    <option value="YYYY-MM-DD">{_t('settings:ui.yyyyMmDd')}</option>
-                  </select>
-                </label>
-              </div>
-              <div className="mt-4 border-t border-border pt-4"><p className="label">{t('language')}</p><p className="mb-2 text-xs text-muted">{t('settings:languageHelp')}</p><LanguageSelector /></div>
-            </Section>
-          )}
-          {tab === 'appearance' && (
-            <Section title={_t('settings:appearance')} description={_t('settings:ui.previewYourWorkspaceNowThenSaveYourChanges')}>
-              <AppearancePicker appearance={normalizeAppearance(form.appearance, form.theme)} gender={user?.gender} onChange={(appearance) => setForm((value) => ({ ...value, appearance }))} />
-            </Section>
-          )}
-          {tab === 'telegram' && (
-            <>
-              <Section title={t('settings:promotionalTelegramTitle')} description={t('settings:promotionalTelegramDescription')}>
-                <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-emerald-700" checked={promotionalTelegram} disabled={preferenceBusy} onChange={async (event) => { const next = event.target.checked; setPreferenceBusy(true); try { const result = await api.put('/message-preferences', { promotionalTelegram: next }); setPromotionalTelegram(result.data.promotionalTelegram); } catch (error) { toast(error.message, 'error'); } finally { setPreferenceBusy(false); } }} /><span>{t('settings:promotionalTelegramConsent')}</span></label>
-              </Section>
-              <Section
-                title={_t('settings:telegram')}
-                description={_t('settings:ui.oneCentralOrbitBotConnectedSecurelyToYourAccount')}
-              >
-                <div className="flex items-center gap-3">
-                  <StatusBadge tone={telegram?.connected ? 'success' : 'neutral'}>
-                    {telegram?.connected ? _t('common:connected') : _t('common:notConnected')}
-                  </StatusBadge>
-                  {telegram?.connected && (
-                    <span className="text-sm">
-                      @{telegram.telegramUsername || _t('settings:ui.telegramUser')}{' '}{_t('settings:ui.linked2')}{' '}
-                      {formatDate(telegram.linkedAt)}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex gap-2">
-                  {telegram?.connected ? (
-                    <button disabled={busy} className="btn-secondary" onClick={() => openTelegram(true)}>{_t('settings:ui.manageConnection')}</button>
-                  ) : (
-                    <button disabled={busy} className="btn-primary" onClick={() => openTelegram(true)}>{_t('settings:ui.connectTelegram')}</button>
-                  )}
-                  <button className="btn-secondary" onClick={refreshTelegram}>{_t('settings:ui.refreshStatus')}</button>
-                </div>
-                {link && (
-                  <p className="mt-3 break-all text-xs">{_t('settings:ui.ifTheChatDidNotOpenUse')}{' '}
-                    <a
-                      className="text-primary underline"
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >{_t('settings:ui.thisConnectionLink')}</a>{_t('settings:ui.itExpiresIn15Minutes')}</p>
-                )}
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <label>
-                    <span className="label">{_t('settings:ui.defaultExpenseAccount')}</span>
-                    <select
-                      className="field"
-                      value={form.telegram?.defaultExpenseAccount || ''}
-                      onChange={onTelegram('defaultExpenseAccount')}
-                    >
-                      <option value="">{_t('settings:ui.chooseAccount')}</option>
-                      {accounts.map((account) => (
-                        <option key={account._id} value={account._id}>
-                          {account.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span className="label">{_t('settings:ui.defaultIncomeAccount')}</span>
-                    <select
-                      className="field"
-                      value={form.telegram?.defaultIncomeAccount || ''}
-                      onChange={onTelegram('defaultIncomeAccount')}
-                    >
-                      <option value="">{_t('settings:ui.chooseAccount')}</option>
-                      {accounts.map((account) => (
-                        <option key={account._id} value={account._id}>
-                          {account.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {(!form.telegram?.defaultExpenseAccount || !form.telegram?.defaultIncomeAccount) && (
-                  <p className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-                    {!form.telegram?.defaultExpenseAccount && _t('settings:ui.chooseADefaultExpenseAccountForTelegramExpensesAndOutgoingDebtPa')}
-                    {!form.telegram?.defaultIncomeAccount && _t('settings:ui.chooseADefaultIncomeAccountForTelegramSalesIncomeAndIncomingDebt')}
-                  </p>
-                )}
-                <div className="mt-4 rounded-xl border border-border p-4 text-xs ">
-                  <p className="font-bold">{_t('settings:ui.quickSyntax')}</p>
-                  <p className="mt-2">{_t('settings:ui.tTaskDinIncomingDebtDoutOutgoingDebtSSaleEExpenseIIncome')}</p>
-                  <p className="mt-2 font-mono">{_t('settings:ui.tCallSupplierTomorrow')}<br />{_t('settings:ui.dinAhmed5000')}<br />{_t('settings:ui.s12500StandX3')}</p>
-                </div>
-              </Section>
-              <Section title={_t('settings:ui.scheduledSummaries')} description={_t('settings:ui.sentInYourConfiguredTimezone')}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {[
-                    ['morningSummaryEnabled', 'morningSummaryTime', 'Morning summary'],
-                    ['dailySummaryEnabled', 'dailySummaryTime', 'Daily wrap-up'],
-                  ].map(([enabled, time, label]) => (
-                    <div
-                      key={enabled}
-                      className="rounded-xl border border-border p-4 "
-                    >
-                      <label className="flex items-center justify-between text-sm font-bold">
-                        {label}
-                        <input
-                          type="checkbox"
-                          checked={Boolean(form.telegram?.[enabled])}
-                          onChange={onTelegram(enabled)}
-                        />
-                      </label>
-                      <input
-                        type="time"
-                        className="field mt-3"
-                        value={form.telegram?.[time] || ''}
-                        onChange={onTelegram(time)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </Section>
-            </>
-          )}
-          {tab === 'reminders' && <>
-            <Section title={_t('settings:ui.automaticReminders')} description={_t('settings:ui.chooseWhetherScheduledRemindersAndTaskDigestsAreSent')}><div className="space-y-4"><label className="flex items-center justify-between text-sm font-semibold">{_t('settings:ui.remindersEnabled')}<input type="checkbox" checked={form.reminders?.enabled ?? true} onChange={onReminder('enabled')} /></label><label className="flex items-center justify-between text-sm font-semibold">{_t('settings:ui.automaticReminders')}<input type="checkbox" checked={form.reminders?.automaticEnabled ?? true} onChange={onReminder('automaticEnabled')} /></label></div></Section>
-            <Section title={_t('settings:ui.activeAndQuietHours')} description={_t('common:dynamic.scheduledIn', { time: form.timezone })}><div className="grid gap-4 sm:grid-cols-2"><label><span className="label">{_t('settings:ui.activeFrom')}</span><input className="field" type="time" value={form.reminders?.activeHours?.start || '08:00'} onChange={onReminder('start', 'activeHours')} /></label><label><span className="label">{_t('settings:ui.activeUntil')}</span><input className="field" type="time" value={form.reminders?.activeHours?.end || '22:00'} onChange={onReminder('end', 'activeHours')} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.reminders?.quietHours?.enabled ?? true} onChange={onReminder('enabled', 'quietHours')} />{_t('settings:ui.quietHoursEnabled')}</label><div className="grid grid-cols-2 gap-2"><input className="field" type="time" value={form.reminders?.quietHours?.start || '22:00'} onChange={onReminder('start', 'quietHours')} /><input className="field" type="time" value={form.reminders?.quietHours?.end || '08:00'} onChange={onReminder('end', 'quietHours')} /></div></div></Section>
-            <Section title={_t('settings:ui.followUps')} description={_t('settings:ui.keepIncompleteCuesUsefulWithoutRepeatedNoise')}><div className="grid gap-4 sm:grid-cols-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.reminders?.incompleteFollowUpsEnabled ?? true} onChange={onReminder('incompleteFollowUpsEnabled')} />{_t('settings:ui.incompleteFollowUps')}</label><label><span className="label">{_t('settings:ui.maximumAutomaticFollowUps')}</span><input className="field" type="number" min="0" max="5" value={form.reminders?.maxAutomaticFollowUps ?? 2} onChange={onReminder('maxAutomaticFollowUps')} /></label><label><span className="label">{_t('settings:ui.minimumSpacingMinutes')}</span><input className="field" type="number" min="0" max="1440" value={form.reminders?.minimumReminderSpacingMinutes ?? 120} onChange={onReminder('minimumReminderSpacingMinutes')} /></label></div></Section>
-            <Section title={_t('settings:ui.defaultEntityBehavior')} description={_t('settings:ui.existingItemsMayHaveTheirOwnReminderMode')}><div className="grid gap-3 sm:grid-cols-2">{['task', 'debt', 'bill', 'subscription', 'goal'].map((type) => <label key={type}><span className="label capitalize">{type}</span><select className="field" value={form.reminders?.defaultEntityModes?.[type] || 'automatic'} onChange={onReminder(type, 'defaultEntityModes')}><option value="automatic">{_t('settings:ui.automatic')}</option><option value="custom">{_t('settings:ui.custom')}</option><option value="off">{_t('settings:ui.off')}</option></select></label>)}</div></Section>
-            <Section title={_t('settings:ui.delivery')} description={_t('settings:ui.chooseWhereRemindersMayAppear')}><div className="flex flex-wrap gap-6 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.reminders?.deliveryChannels?.telegram ?? true} onChange={onReminder('telegram', 'deliveryChannels')} />{_t('settings:telegram')}</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.reminders?.deliveryChannels?.web ?? true} onChange={onReminder('web', 'deliveryChannels')} />{_t('settings:ui.webAttentionSchedule')}</label></div></Section>
-          </>}
-          {tab === 'account' && (
-            <Section
-              title={_t('settings:accountAccess')}
-              description={_t('settings:ui.yourIdentityAndCurrentTimeBasedPlan')}
-            >
-              <div className="space-y-3 text-sm">
-                <div className="max-w-xs pb-3"><label htmlFor="profile-gender" className="label">{_t('settings:ui.aboutYou')}</label><select id="profile-gender" className="field" value={gender} onChange={(event) => setGender(event.target.value)}><option value="">{_t('settings:ui.chooseGender')}</option><option value="MALE">{_t('settings:ui.male')}</option><option value="FEMALE">{_t('settings:ui.female')}</option></select><p className="mt-1 text-xs text-muted">{_t('settings:ui.usedOnlyToOrderWorkspaceStyleRecommendations')}</p><button type="button" className="btn-secondary mt-3" disabled={busy || !gender || gender === user?.gender} onClick={saveGender}>{_t('settings:ui.saveProfile')}</button></div>
-                <p>
-                  <b>{_t('settings:ui.name')}</b> {user?.fullName}
-                </p>
-                <p>
-                  <b>{_t('auth:phone')}</b> <bdi dir="ltr">{user?.phone || '—'}</bdi>
-                </p>
-                <p>
-                  <b>{_t('settings:ui.email')}</b> {user?.email || '—'}
-                </p>
-                {!user?.email && <p className="text-xs text-muted">{_t('auth:recoveryLimitation')}</p>}
-                <p>
-                  <b>{_t('settings:ui.status')}</b> <StatusBadge tone="success">{user?.status}</StatusBadge>
-                </p>
-                <p>
-                  <b>{_t('settings:ui.access')}</b> {displayValue(access?.eligible ? 'active' : access?.reason || 'no_access')}
-                </p>
-                <p>
-                  <b>{_t('settings:ui.plan')}</b> {access?.subscription?.planSnapshot?.name || _t('settings:ui.free')}
-                </p>
-                <Link to="/subscribe" className="btn-secondary min-h-12 w-fit">{_t('subscribe:title')}</Link>
-                <p>
-                  <b>{_t('settings:ui.activated')}</b>{' '}
-                  {access?.subscription?.activatedAt
-                    ? formatDateTime(access.subscription.activatedAt)
-                    : _t('settings:ui.never')}
-                </p>
-                <p>
-                  <b>{_t('settings:ui.expires')}</b>{' '}
-                  {access?.subscription?.expiresAt
-                    ? formatDateTime(access.subscription.expiresAt)
-                    : _t('settings:ui.never')}
-                </p>
-                <p>
-                  <b>{_t('settings:ui.remaining')}</b>{' '}
-                  {access?.subscription?.expiresAt
-                    ? Math.max(
-                        0,
-                        Math.ceil(
-                          (new Date(access.subscription.expiresAt).getTime() - Date.now()) /
-                            86400000,
-                        ),
-                      ) + ' days'
-                    : _t('settings:ui.unlimited')}
-                </p>
-              </div>
-            </Section>
-          )}
-          {tab === 'data' && (
-            <Section title={_t('settings:ui.exportYourData')} description={_t('settings:ui.onlyYourOwnRecordsAreIncluded')}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  ['transactions', 'Transactions CSV'],
-                  ['debts', 'Debts CSV'],
-                  ['tasks', 'Tasks CSV'],
-                  ['all', 'Full JSON backup'],
-                ].map(([resource, label]) => (
-                  <a
-                    key={resource}
-                    href={`/api/export/${resource}${resource === 'all' ? '' : '?format=csv'}`}
-                    className="btn-secondary justify-start"
-                  >
-                    <Database size={16} />
-                    {label}
-                  </a>
-                ))}
-              </div>
-            </Section>
-          )}
-          {tab === 'security' && (
-            <Section title={_t('settings:ui.accountSecurity')} description={_t('settings:ui.authenticatedPrivateAccess')}>
-              <div className="space-y-3 text-sm leading-6 text-muted ">
-                <p>{_t('settings:ui.orbitUsesAPasswordProtectedAccountAndAnHttponlySessionCookieYour')}</p>
-                <p>{_t('settings:ui.accessIsCheckedOnEveryProtectedApiRequestExpirationDoesNotEraseY')}</p>
-                <p>{_t('settings:ui.theTelegramBotTokenIsManagedByThePlatformAndIsNeverShownInUserSe')}</p>
-              </div>
-            </Section>
-          )}
+          {tab === 'account' && <AccountSettings />}
         </div>
       </div>
+      {dirty && (
+        <div role="region" aria-label={t('settings:panel.unsaved')} className="fixed inset-x-0 bottom-16 z-40 flex justify-center px-4 pb-3 lg:bottom-0 lg:ps-[224px]">
+          <div className="flex w-full max-w-xl items-center gap-2 rounded-[var(--orbit-radius)] border border-border bg-surface py-2 pe-2 ps-4 shadow-lift">
+            <p className="min-w-0 flex-1 truncate text-sm font-medium">{t('settings:panel.unsaved')}</p>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setForm(saved)}>{t('settings:panel.discard')}</button>
+            <button type="button" className="btn-primary" disabled={busy} onClick={save}>{t(busy ? 'saving' : 'save')}</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -5,14 +5,14 @@ export function PhoneField({ id, value, onChange, inputClass = 'field', disabled
   const { t } = useTranslation();
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-semibold">
+      <label htmlFor={id} className="label">
         {t('auth:phone')}
       </label>
       <div className="relative">
         <Phone
           size={18}
           aria-hidden="true"
-          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
         />
         <input
           id={id}
@@ -28,7 +28,7 @@ export function PhoneField({ id, value, onChange, inputClass = 'field', disabled
           value={value}
           onChange={onChange}
           disabled={disabled}
-          className={`${inputClass} pl-11 text-left`}
+          className={`${inputClass} !pl-10 text-left`}
         />
       </div>
       <p id={`${id}-hint`} className="mt-2 text-xs leading-5 text-muted">

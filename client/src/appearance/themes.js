@@ -20,19 +20,19 @@ function mix(first, second, portion) {
 }
 
 function palette(primary, dark, accent = primary) {
-  const canvas = dark ? '#171b20' : '#fafafa';
-  const surface = dark ? '#20252b' : '#ffffff';
+  // Page and navigation sit on a quiet grey; content is the only white surface.
+  const canvas = dark ? '#14171b' : '#f4f5f6';
+  const surface = dark ? '#1d2126' : '#ffffff';
   const text = dark ? '#edf0f3' : '#15181d';
-  const border = dark ? '#363d45' : '#e7eaef';
+  const border = dark ? '#333a42' : '#e1e4e8';
   const soft = mix(surface, accent, dark ? .13 : .07);
-  const sidebar = dark ? '#1d2228' : '#fbfcfd';
-  const sidebarSelected = mix(sidebar, accent, dark ? .13 : .06);
+  const sidebar = dark ? '#101317' : '#eceef0';
   return [
-    canvas, surface, dark ? '#272d34' : '#f5f6f8', text, dark ? '#a4adb8' : '#697483',
+    canvas, surface, dark ? '#252a30' : '#f6f7f8', text, dark ? '#a4adb8' : '#5f6977',
     primary, mix(primary, dark ? '#ffffff' : '#15181d', dark ? .13 : .14), dark ? '#171b20' : '#ffffff', accent,
     border, dark ? '#6fc49a' : '#20754c', dark ? '#e7ba70' : '#925c18', dark ? '#ec8994' : '#b94050',
-    sidebar, text, dark ? '#a4adb8' : '#667282',
-    dark ? '#292f36' : '#f3f5f7', sidebarSelected, dark ? '#2a3037' : '#f5f6f8', soft,
+    sidebar, text, dark ? '#a4adb8' : '#55606e',
+    dark ? '#1c2025' : '#e2e5e8', dark ? '#272d34' : '#ffffff', dark ? '#292f36' : '#f2f4f5', soft,
   ];
 }
 
@@ -71,4 +71,12 @@ export function applyAppearance(appearance, media) {
   root.dataset.radius = appearance.radius;
   root.dataset.motion = appearance.motion;
   for (const [key, value] of Object.entries(themeVariables(appearance.preset, dark))) root.style.setProperty(key, value);
+}
+// Leaving the panel hands styling back to the stylesheet defaults, so public
+// pages never inherit a personal theme or the system's dark mode.
+export function clearAppearance() {
+  const root = document.documentElement;
+  root.classList.remove('dark');
+  for (const key of ['preset', 'personality', 'density', 'radius', 'motion']) delete root.dataset[key];
+  for (const name of tokenNames) root.style.removeProperty(`--color-${name}`);
 }

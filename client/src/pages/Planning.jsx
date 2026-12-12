@@ -1,191 +1,96 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Check, CreditCard, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, Check, CreditCard, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { endpoints } from '../api/client.js';
 import { useApp } from '../context/useApp.js';
+import { useCapabilities } from '../context/CapabilitiesContext.js';
+import { useAccounts } from '../hooks/useAccounts.js';
 import { useData } from '../hooks/useData.js';
-import { displayValue, formatDate, formatMoney, todayInput } from '../utils/format.js';
-import { EmptyState, Modal, PageHeader, Spinner, StatusBadge } from '../components/ui.jsx';
-import { AnimatedList } from '../animations/AnimatedList.jsx';
+import { cn, dayKey, displayValue, formatDay, formatMoney, todayInput } from '../utils/format.js';
+import { Menu } from '../components/Menu.jsx';
+import { Disclosure, EmptyState, ErrorState, Modal, ModalActions, Money, PageHeader, SkeletonRows, StatusBadge, SwitchRow } from '../components/ui.jsx';
 import Goals from './Goals.jsx';
 
-const config = {
-  bills: { icon: CreditCard },
-  subscriptions: { icon: Bell },
-};
+const icons = { bills: CreditCard, subscriptions: RefreshCw };
+const perMonth = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, custom: 1 };
 
-function ItemForm({ kind, open, onClose, onSaved }) {
-  const { t: _t } = useTranslation();
+function ItemForm({ kind, onClose, onSaved }) {
+  const { t } = useTranslation();
   const { settings, toast } = useApp();
   const navigate = useNavigate();
-  const [accounts, setAccounts] = useState([]);
+  const accounts = useAccounts();
   const [busy, setBusy] = useState(false);
-  const defaults =
-    kind === 'bills'
-      ? {
-          name: '',
-          amount: '',
-          category: 'Bills',
-          accountId: '',
-          dueDate: todayInput(),
-          autoCreateExpense: true,
-          reminderMode: 'automatic',
-        }
-      : {
-          name: '',
-          amount: '',
-          currency: settings.defaultCurrency || 'DZD',
-          billingCycle: 'monthly',
-          nextBillingDate: todayInput(),
-          accountId: '',
-          category: 'Subscriptions',
-          website: '',
-          reminderMode: 'automatic',
-        };
-  const [form, setForm] = useState(defaults);
-  useEffect(() => {
-    if (open && kind !== 'goals')
-      endpoints.list('accounts').then((r) => {
-        setAccounts(r.data);
-        setForm((v) => ({ ...v, accountId: v.accountId || r.data[0]?._id || '' }));
-      });
-  }, [open, kind]);
-  const set = (key) => (e) =>
-    setForm((v) => ({
-      ...v,
-      [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value,
-    }));
-  async function submit(e) {
-    e.preventDefault();
+  const bills = kind === 'bills';
+  const entity = bills ? 'bill' : 'subscription';
+  const dateKey = bills ? 'dueDate' : 'nextBillingDate';
+  const [form, setForm] = useState(() => ({
+    name: '', amount: '', accountId: '', [dateKey]: todayInput(),
+    reminderMode: settings.reminders?.defaultEntityModes?.[entity] || 'automatic',
+    ...(bills ? { category: 'Bills', autoCreateExpense: true } : { category: 'Subscriptions', currency: settings.defaultCurrency || 'DZD', billingCycle: 'monthly', website: '' }),
+  }));
+  const accountId = form.accountId || accounts?.[0]?._id || '';
+  const set = (key) => (event) => setForm((value) => ({ ...value, [key]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
+  async function submit(event) {
+    event.preventDefault();
     setBusy(true);
     try {
-      const result = await endpoints.create(kind, form);
-      toast(_t('common:dynamic.itemCreated', { item: _t(`goals:sections.${kind}.singular`) }));
+      const result = await endpoints.create(kind, { ...form, accountId });
+      toast(t('common:dynamic.itemCreated', { item: t(`common:values.${entity}`) }));
       onSaved();
       onClose();
-      if (form.reminderMode === 'custom')
-        navigate(`/panel/reminders?entityType=${kind.slice(0, -1)}&entityId=${result.data._id}`);
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
+      if (form.reminderMode === 'custom') navigate(`/panel/reminders?entityType=${entity}&entityId=${result.data._id}`);
+    } catch (error) {
+      toast(error.message, 'error');
       setBusy(false);
     }
   }
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={_t('common:dynamic.addItem', { item: _t(`goals:sections.${kind}.singular`) })}
-      description={_t('goals:ui.aFewDetailsNowLessMentalLoadLater')}
-    >
-      <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block">
+        <span className="label">{t('common:name')}</span>
+        <input required autoFocus className="field" value={form.name} onChange={set('name')} />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
         <label>
-          <span className="label">{_t('common:name')}</span>
-          <input required autoFocus className="field" value={form.name} onChange={set('name')} />
+          <span className="label">{t('goals:ui.amount')}</span>
+          <input required type="number" inputMode="decimal" min="0.01" step="0.01" className="field font-semibold" placeholder="0" value={form.amount} onChange={set('amount')} />
         </label>
-        <>
-          <label>
-            <span className="label">{_t('goals:ui.amount')}</span>
-            <input
-              required
-              type="number"
-              min="0.01"
-              className="field text-lg font-bold"
-              value={form.amount}
-              onChange={set('amount')}
-            />
-          </label>
-          <label>
-            <span className="label">{_t('common:account')}</span>
-            <select className="field" value={form.accountId} onChange={set('accountId')}>
-              {accounts.map((a) => (
-                <option key={a._id} value={a._id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {kind === 'bills' ? (
-            <>
-              <label>
-                <span className="label">{_t('goals:ui.dueDate')}</span>
-                <input
-                  type="date"
-                  className="field"
-                  value={form.dueDate}
-                  onChange={set('dueDate')}
-                />
-              </label>
-              <label className="flex items-center gap-3 rounded-xl bg-surface-alt p-3 text-sm ">
-                <input
-                  type="checkbox"
-                  checked={form.autoCreateExpense}
-                  onChange={set('autoCreateExpense')}
-                />
-                {_t('goals:ui.createAnExpenseWhenMarkedPaid')}
-              </label>
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <label>
-                  <span className="label">{_t('goals:ui.billingCycle')}</span>
-                  <select
-                    className="field"
-                    value={form.billingCycle}
-                    onChange={set('billingCycle')}
-                  >
-                    <option value="weekly">{_t('goals:ui.weekly')}</option>
-                    <option value="monthly">{_t('goals:ui.monthly')}</option>
-                    <option value="quarterly">{_t('goals:ui.quarterly')}</option>
-                    <option value="yearly">{_t('goals:ui.yearly')}</option>
-                    <option value="custom">{_t('goals:ui.custom')}</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="label">{_t('goals:ui.nextRenewal')}</span>
-                  <input
-                    type="date"
-                    className="field"
-                    value={form.nextBillingDate}
-                    onChange={set('nextBillingDate')}
-                  />
-                </label>
-              </div>
-              <label>
-                <span className="label">{_t('goals:ui.website')}</span>
-                <input
-                  type="url"
-                  className="field"
-                  value={form.website}
-                  onChange={set('website')}
-                  placeholder="https://"
-                />
-              </label>
-            </>
-          )}
-        </>
         <label>
-          <span className="label">{_t('navigation:reminders')}</span>
-          <select className="field" value={form.reminderMode} onChange={set('reminderMode')}>
-            <option value="automatic">{_t('goals:ui.automatic')}</option>
-            <option value="custom">{_t('goals:ui.custom')}</option>
-            <option value="off">{_t('goals:ui.off')}</option>
-          </select>
-          <span className="mt-1 block text-xs text-muted">
-            {form.reminderMode === 'automatic'
-              ? _t('goals:ui.smartRemindersAreCreatedAfterSaving')
-              : form.reminderMode === 'custom'
-                ? _t('goals:ui.addYourOwnRemindersAfterSaving')
-                : _t('goals:ui.noAutomaticReminders')}
-          </span>
+          <span className="label">{t(bills ? 'goals:ui.dueDate' : 'goals:ui.nextRenewal')}</span>
+          <input required type="date" className="field" value={form[dateKey]} onChange={set(dateKey)} />
         </label>
-        <button disabled={busy} className="btn-primary w-full">
-          {busy ? _t('common:saving') : _t('goals:ui.save')}
-        </button>
-      </form>
-    </Modal>
+        {!bills && (
+          <label className={accounts?.length > 1 ? '' : 'col-span-2'}>
+            <span className="label">{t('goals:ui.billingCycle')}</span>
+            <select className="field" value={form.billingCycle} onChange={set('billingCycle')}>{['weekly', 'monthly', 'quarterly', 'yearly', 'custom'].map((value) => <option key={value} value={value}>{t(`common:values.${value}`)}</option>)}</select>
+          </label>
+        )}
+        {accounts?.length > 1 && (
+          <label className={bills ? 'col-span-2' : ''}>
+            <span className="label">{t('common:account')}</span>
+            <select className="field" value={accountId} onChange={set('accountId')}>{accounts.map((account) => <option key={account._id} value={account._id}>{account.name}</option>)}</select>
+          </label>
+        )}
+      </div>
+      <Disclosure label={t('goals:unified.moreOptions')}>
+        <label className="block">
+          <span className="label">{t('navigation:reminders')}</span>
+          <select className="field" value={form.reminderMode} onChange={set('reminderMode')}>{['automatic', 'custom', 'off'].map((value) => <option key={value} value={value}>{t(`common:values.${value}`)}</option>)}</select>
+          <span className="mt-1 block text-xs text-muted">{t(form.reminderMode === 'automatic' ? 'goals:ui.smartRemindersAreCreatedAfterSaving' : form.reminderMode === 'custom' ? 'goals:ui.addYourOwnRemindersAfterSaving' : 'goals:ui.noAutomaticReminders')}</span>
+        </label>
+        {bills ? <SwitchRow label={t('goals:ui.createAnExpenseWhenMarkedPaid')} checked={form.autoCreateExpense} onChange={set('autoCreateExpense')} /> : (
+          <label className="block">
+            <span className="label">{t('goals:ui.website')}</span>
+            <input type="url" className="field" value={form.website} onChange={set('website')} placeholder="https://" />
+          </label>
+        )}
+      </Disclosure>
+      <ModalActions>
+        <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+        <button disabled={busy || !form.name.trim()} className="btn-primary">{t(busy ? 'common:saving' : 'goals:ui.save')}</button>
+      </ModalActions>
+    </form>
   );
 }
 
@@ -194,152 +99,71 @@ export default function Planning({ kind }) {
 }
 
 function PlanningItems({ kind }) {
-  const { t: _t } = useTranslation();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const { settings, toast } = useApp();
+  const { allowed } = useCapabilities();
   const [open, setOpen] = useState(false);
-  const { data, loading, error, reload } = useData(() => endpoints.list(kind), [kind]);
-  const items = data?.data || [];
-  const details = config[kind];
-  const Icon = details.icon;
-  const monthly =
-    kind === 'subscriptions'
-      ? items.reduce(
-          (sum, item) =>
-            sum +
-            item.amount *
-              ({ weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12, custom: 1 }[
-                item.billingCycle
-              ] || 1),
-          0,
-        )
-      : 0;
-  async function markPaid(item) {
+  const [busy, setBusy] = useState(null);
+  const { data, loading, error, reload } = useData(() => endpoints.list(kind), kind);
+  const bills = kind === 'bills';
+  const entity = bills ? 'bill' : 'subscription';
+  const Icon = icons[kind];
+  const title = t(`goals:sections.${kind}.title`);
+  const dateOf = (item) => bills ? item.dueDate : item.nextBillingDate;
+  const items = [...(data?.data || [])].sort((a, b) => (a.status === 'paid') - (b.status === 'paid') || new Date(dateOf(a)) - new Date(dateOf(b)));
+  const active = items.filter((item) => !['paid', 'paused', 'cancelled'].includes(item.status));
+  const sum = active.reduce((total, item) => total + item.amount * (bills ? 1 : perMonth[item.billingCycle] || 1), 0);
+  async function pay(item) {
+    setBusy(item._id);
     try {
       await endpoints.create(`bills/${item._id}/pay`, {});
-      toast(_t('goals:ui.billPaidAndLedgerUpdated'));
-      reload();
-    } catch (err) {
-      toast(err.message, 'error');
+      toast(t('goals:ui.billPaidAndLedgerUpdated'));
+      await reload();
+    } catch (failure) {
+      toast(failure.message, 'error');
+    } finally {
+      setBusy(null);
     }
   }
+  const add = <button type="button" className="btn-primary" onClick={() => setOpen(true)}><Plus size={16} />{t('common:dynamic.addItem', { item: t(`goals:sections.${kind}.singular`) })}</button>;
   return (
     <>
-      <PageHeader
-        eyebrow={_t(`goals:sections.${kind}.eyebrow`)}
-        title={_t(`goals:sections.${kind}.title`)}
-        description={_t(`goals:sections.${kind}.description`)}
-        actions={
-          <button className="btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={17} />
-            {_t('common:dynamic.addItem', { item: _t(`goals:sections.${kind}.singular`) })}
-          </button>
-        }
-      />
-      {kind === 'subscriptions' && (
-        <div className="mb-5 grid gap-3 sm:grid-cols-2">
-          <article className="panel-flat p-5">
-            <p className="text-xs text-muted">{_t('goals:ui.monthlyEquivalent')}</p>
-            <p className="mt-1 font-display text-2xl font-bold">
-              {formatMoney(monthly, settings.defaultCurrency)}
-            </p>
-          </article>
-          <article className="panel-flat p-5">
-            <p className="text-xs text-muted">{_t('goals:ui.annualRunRate')}</p>
-            <p className="mt-1 font-display text-2xl font-bold">
-              {formatMoney(monthly * 12, settings.defaultCurrency)}
-            </p>
-          </article>
-        </div>
-      )}
-      {loading ? (
-        <Spinner />
-      ) : error ? (
-        <EmptyState
-          icon={Icon}
-          title={_t('common:dynamic.itemUnavailable', { item: _t(`goals:sections.${kind}.title`) })}
-          description={error}
-        />
-      ) : (
-        <>
-          {items.length === 0 && (
-            <div className="panel">
-              <EmptyState
-                icon={Icon}
-                title={_t('common:dynamic.noItemsYet', {
-                  item: _t(`goals:sections.${kind}.title`),
-                })}
-                description={_t('goals:ui.addTheFirstOneWhenYouAreReady')}
-                action={
-                  <button className="btn-primary" onClick={() => setOpen(true)}>
-                    {_t('goals:ui.addOne')}
-                  </button>
-                }
-              />
-            </div>
-          )}
-          {
-            <section className="panel overflow-hidden">
-              <AnimatedList
-                items={items}
-                renderItem={(item) => (
-                  <article className="flex flex-col gap-3 border-b border-border p-4 last:border-0  sm:flex-row sm:items-center sm:p-5">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-surface-alt text-muted ">
-                      {kind === 'bills' ? <CreditCard size={18} /> : <Bell size={18} />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-bold">{item.name}</h3>
-                      <Link
-                        className="text-xs font-semibold text-primary"
-                        to={`/panel/reminders?entityType=${kind.slice(0, -1)}&entityId=${item._id}`}
-                      >
-                        🔔 {displayValue(item.reminderMode || 'automatic')}{' '}
-                        {_t('goals:ui.reminders')}
-                      </Link>
-                      <p className="mt-1 text-xs text-muted">
-                        {kind === 'bills'
-                          ? _t('goals:dueOn', { date: formatDate(item.dueDate) })
-                          : _t('goals:renewsOn', {
-                              cycle: displayValue(item.billingCycle),
-                              date: formatDate(item.nextBillingDate),
-                            })}
-                      </p>
-                    </div>
-                    <div className="sm:text-end">
-                      <p className="font-display text-lg font-bold">
-                        {formatMoney(item.amount, item.currency || settings.defaultCurrency)}
-                      </p>
-                      <StatusBadge
-                        tone={
-                          item.status === 'paid'
-                            ? 'success'
-                            : item.status === 'overdue'
-                              ? 'danger'
-                              : 'neutral'
-                        }
-                      >
-                        {item.status}
-                      </StatusBadge>
-                    </div>
-                    {kind === 'bills' && item.status !== 'paid' && (
-                      <button className="btn-secondary h-9" onClick={() => markPaid(item)}>
-                        <Check size={15} />
-                        {_t('goals:ui.markPaid')}
-                      </button>
-                    )}
-                  </article>
-                )}
-              />
-            </section>
-          }
-        </>
-      )}
-      <ItemForm
-        key={kind}
-        kind={kind}
-        open={open}
-        onClose={() => setOpen(false)}
-        onSaved={reload}
-      />
+      <PageHeader title={title} actions={items.length > 0 && add} />
+      <section className="panel">
+        {loading ? <SkeletonRows rows={4} /> : error ? <ErrorState icon={Icon} title={t('common:dynamic.itemUnavailable', { item: title })} error={error} onRetry={reload} /> : !items.length ? (
+          <EmptyState icon={Icon} title={t('common:dynamic.noItemsYet', { item: title })} description={t(`goals:sections.${kind}.description`)} action={add} />
+        ) : (
+          <>
+            <dl className="flex flex-wrap gap-x-10 gap-y-3 border-b border-border px-4 py-4">
+              <div><dt className="text-xs text-muted">{t(bills ? 'goals:panel.stillToPay' : 'goals:ui.monthlyEquivalent')}</dt><dd><Money value={sum} currency={settings.defaultCurrency} className="mt-0.5 block font-display text-2xl font-bold" /></dd></div>
+              {!bills && <div><dt className="text-xs text-muted">{t('goals:ui.annualRunRate')}</dt><dd><Money value={sum * 12} currency={settings.defaultCurrency} className="mt-0.5 block font-display text-2xl font-bold" /></dd></div>}
+            </dl>
+            {items.map((item) => {
+              const paid = item.status === 'paid';
+              const day = dayKey(dateOf(item));
+              const late = !paid && day < todayInput();
+              const website = /^https?:\/\//i.test(item.website || '') && item.website;
+              return (
+                <div key={item._id} className="list-row">
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('truncate text-sm font-medium', paid && 'text-muted')}>{item.name}</p>
+                    <p className={cn('truncate text-xs', late ? 'font-semibold text-danger' : 'text-muted')}>{bills ? formatDay(day) : t('goals:renewsOn', { cycle: displayValue(item.billingCycle), date: formatDay(day) })}</p>
+                  </div>
+                  {['paid', 'overdue', 'paused', 'cancelled'].includes(item.status) && <span className={cn(item.status === 'overdue' && 'max-sm:hidden')}><StatusBadge tone={paid ? 'success' : item.status === 'overdue' ? 'danger' : 'neutral'}>{item.status}</StatusBadge></span>}
+                  <p className={cn('shrink-0 text-sm font-semibold tabular-nums', paid && 'text-muted')}>{formatMoney(item.amount, item.currency || settings.defaultCurrency)}</p>
+                  {bills && !paid && <button type="button" className="btn-secondary btn-sm max-sm:!w-10 max-sm:!px-0" disabled={busy === item._id} aria-label={`${t('goals:ui.markPaid')}: ${item.name}`} onClick={() => pay(item)}><Check size={15} /><span className="max-sm:hidden">{t('goals:ui.markPaid')}</span></button>}
+                  <Menu label={t('common:panel.actionsFor', { name: item.name })} items={[
+                    allowed('reminders') && { label: t('navigation:reminders'), icon: Bell, onSelect: () => navigate(`/panel/reminders?entityType=${entity}&entityId=${item._id}`) },
+                    website && { label: t('goals:panel.openWebsite'), icon: ExternalLink, onSelect: () => window.open(website, '_blank', 'noopener,noreferrer') },
+                  ]} />
+                </div>
+              );
+            })}
+          </>
+        )}
+      </section>
+      <Modal open={open} onClose={() => setOpen(false)} title={t('common:dynamic.addItem', { item: t(`goals:sections.${kind}.singular`) })}>{open && <ItemForm key={kind} kind={kind} onClose={() => setOpen(false)} onSaved={reload} />}</Modal>
     </>
   );
 }
