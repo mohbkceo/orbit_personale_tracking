@@ -35,6 +35,7 @@ import { ensureUserIdentityIndexes } from './services/identityMigrationService.j
 import { OnboardingFlow, OnboardingConfiguration } from './models/OnboardingFlow.js';
 import { OnboardingResponse } from './models/OnboardingResponse.js';
 import { activeOnboarding } from './services/onboardingService.js';
+import { ensureDashboardIndexes } from './services/dashboardIndexes.js';
 
 await connectDatabase();
 await Promise.all([CustomAutomation.createIndexes(), AutomationExecution.createIndexes(), AuditLog.createIndexes()]);
@@ -52,6 +53,7 @@ if (env.SLICKPAY_ENABLED) {
 await AccessSubscription.createIndexes();
 await TelegramSession.createIndexes();
 await TaskDigestDelivery.createIndexes();
+await ensureDashboardIndexes();
 await Promise.all([DzEvent.createIndexes(), EventSubscription.createIndexes(), EventDiscoveryDelivery.createIndexes()]);
 const server = app.listen(env.PORT, () => {
   console.log(`Orbit API listening on http://localhost:${env.PORT}`);

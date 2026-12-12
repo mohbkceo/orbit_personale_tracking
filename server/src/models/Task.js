@@ -54,6 +54,9 @@ const taskSchema = new mongoose.Schema(
 
 taskSchema.index({ title: 'text', description: 'text', tags: 'text' });
 taskSchema.index({ user: 1, archived: 1, dueDate: 1 });
+// Dashboard productivity: counts by day within a period.
+taskSchema.index({ user: 1, completedAt: 1 });
+taskSchema.index({ user: 1, createdAt: 1 });
 taskSchema.index({ user: 1, archived: 1, status: 1, reminderMode: 1, dueDate: 1 });
 taskSchema.index({ user: 1, archived: 1, status: 1, taskReminderState: 1, priority: 1 });
 taskSchema.index({ user: 1, seriesId: 1, occurrenceKey: 1 }, { unique: true, partialFilterExpression: { seriesId: { $type: 'objectId' }, occurrenceKey: { $type: 'string' } } });

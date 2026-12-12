@@ -6,57 +6,12 @@ import { useApp } from '../context/useApp.js';
 import { useConfirm } from '../context/ConfirmContext.js';
 import { useData } from '../hooks/useData.js';
 import { cn, dayKey, displayValue, formatDate, formatNumber } from '../utils/format.js';
+import { ResourceForm } from '../components/forms/ResourceForm.jsx';
 import { Menu } from '../components/Menu.jsx';
-import { EmptyState, ErrorState, Modal, ModalActions, PageHeader, SkeletonRows, StatusBadge } from '../components/ui.jsx';
+import { EmptyState, ErrorState, Modal, PageHeader, SkeletonRows, StatusBadge } from '../components/ui.jsx';
 
-const configs = {
-  contacts: { icon: ContactRound, fields: [['name', 'text'], ['phone', 'tel'], ['email', 'email'], ['telegram', 'text'], ['notes', 'textarea']] },
-  projects: { icon: FolderKanban, fields: [['name', 'text'], ['description', 'textarea'], ['status', ['active', 'planned', 'on_hold', 'completed', 'cancelled']], ['targetDate', 'date']] },
-  notes: { icon: BookOpenText, fields: [['title', 'text'], ['content', 'textarea']] },
-  habits: { icon: HeartPulse, fields: [['name', 'text'], ['frequency', ['daily', 'weekdays', 'weekly']], ['target', 'number']] },
-};
-const projectStatuses = configs.projects.fields[2][1];
-const fieldLabel = (kind, key) => kind === 'projects' && key === 'name' ? 'projectName' : kind === 'habits' && key === 'name' ? 'habitName' : key;
-
-function ResourceForm({ kind, onClose, onSaved }) {
-  const { t } = useTranslation();
-  const { toast } = useApp();
-  const { fields } = configs[kind];
-  const [form, setForm] = useState(() => Object.fromEntries(fields.map(([key, type]) => [key, Array.isArray(type) ? type[0] : type === 'number' ? 1 : ''])));
-  const [busy, setBusy] = useState(false);
-  const set = (key) => (event) => setForm((value) => ({ ...value, [key]: event.target.value }));
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await endpoints.create(kind, form);
-      toast(t('common:dynamic.itemAdded', { item: t(`common:resources.${kind}.singular`) }));
-      onSaved();
-      onClose();
-    } catch (error) {
-      toast(error.message, 'error');
-      setBusy(false);
-    }
-  }
-  return (
-    <form className="space-y-4" onSubmit={submit}>
-      {fields.map(([key, type], index) => {
-        const shared = { className: 'field', value: form[key], onChange: set(key), autoFocus: index === 0, required: index === 0 };
-        return (
-          <label key={key} className="block">
-            <span className="label">{t(`common:fields.${fieldLabel(kind, key)}`)}</span>
-            {type === 'textarea' ? <textarea rows="4" {...shared} /> : Array.isArray(type) ? <select {...shared}>{type.map((value) => <option key={value} value={value}>{displayValue(value)}</option>)}</select> : <input type={type} min={type === 'number' ? 0 : undefined} {...shared} />}
-          </label>
-        );
-      })}
-      <ModalActions>
-        <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-        <button disabled={busy} className="btn-primary">{t(busy ? 'common:saving' : 'common:ui.save')}</button>
-      </ModalActions>
-    </form>
-  );
-}
-
+const icons = { contacts: ContactRound, projects: FolderKanban, notes: BookOpenText, habits: HeartPulse };
+const projectStatuses = ['active', 'planned', 'on_hold', 'completed', 'cancelled'];
 const details = {
   contacts: (item, t) => item.phone || item.email || item.telegram || t('common:ui.noContactDetails'),
   projects: (item, t) => [item.targetDate && t('common:dynamic.targetDate', { date: formatDate(item.targetDate) }), item.description].filter(Boolean).join(' · '),
@@ -68,7 +23,7 @@ export default function Personal({ kind }) {
   const { toast } = useApp();
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
-  const { icon: Icon } = configs[kind];
+  const Icon = icons[kind];
   const { data, loading, error, reload } = useData(() => endpoints.list(kind), kind);
   const items = data?.data || [];
   const title = t(`common:resources.${kind}.title`);

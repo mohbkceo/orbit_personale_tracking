@@ -71,10 +71,10 @@ export async function listTransactions(userId, query = {}) {
   return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 }
 
-export async function accountBalances(userId, accountFilter = {}) {
-  const accounts = await Account.find({ ...accountFilter, user: userId }).sort({ archived: 1, createdAt: 1 }).lean();
+/** Net movement per account id, with a transfer leaving one account and entering the other. */
+export async function accountMovements(userId, match = {}) {
   const movements = await Transaction.aggregate([
-    { $match: { user: new mongoose.Types.ObjectId(userId), deletedAt: null } },
+    { $match: { ...match, user: new mongoose.Types.ObjectId(userId), deletedAt: null } },
     {
       $project: {
         movements: {
@@ -88,6 +88,13 @@ export async function accountBalances(userId, accountFilter = {}) {
     { $unwind: '$movements' },
     { $group: { _id: '$movements.accountId', movement: { $sum: '$movements.amount' } } },
   ]);
-  const byId = new Map(movements.map((item) => [String(item._id), item.movement]));
+  return new Map(movements.map((item) => [String(item._id), item.movement]));
+}
+
+export async function accountBalances(userId, accountFilter = {}) {
+  const [accounts, byId] = await Promise.all([
+    Account.find({ ...accountFilter, user: userId }).sort({ archived: 1, createdAt: 1 }).lean(),
+    accountMovements(userId),
+  ]);
   return accounts.map((account) => ({ ...account, currentBalance: account.openingBalance + (byId.get(String(account._id)) || 0) }));
 }

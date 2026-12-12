@@ -85,6 +85,8 @@ const reminderSchema = new mongoose.Schema(
 
 reminderSchema.index({ status: 1, archived: 1, nextTriggerAt: 1, claimUntil: 1 });
 reminderSchema.index({ user: 1, entityType: 1, entityId: 1, status: 1 });
+// Dashboard agenda: upcoming and overdue, by time.
+reminderSchema.index({ user: 1, archived: 1, nextTriggerAt: 1 });
 reminderSchema.index(
   { user: 1, policyKey: 1 },
   { unique: true, partialFilterExpression: { policyKey: { $type: 'string' } } },

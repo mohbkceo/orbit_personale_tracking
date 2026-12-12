@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartColumn } from 'lucide-react';
 import { api } from '../api/client.js';
-import { paletteColor } from '../appearance/themes.js';
+import { chartPalette } from '../appearance/charts.js';
 import { useApp } from '../context/useApp.js';
 import { useData } from '../hooks/useData.js';
 import { categoryName, formatMoney, formatMonth } from '../utils/format.js';
@@ -22,25 +22,25 @@ function ChartTooltip({ active, payload, label, currency }) {
 /** Six months of cash flow and this month's spending, on request. */
 export default function MoneyInsights({ currency }) {
   const { t, i18n } = useTranslation();
-  const { settings, darkMode } = useApp();
+  const { darkMode } = useApp();
   const { data, loading, error, reload } = useData(() => api.get('/dashboard/charts').then((response) => response.data), 'charts');
-  const color = (token) => paletteColor(settings.appearance?.preset || 'orbit', darkMode, token);
+  const colors = chartPalette(darkMode);
   if (loading) return <div className="panel"><Spinner /></div>;
   if (error || !data) return <div className="panel"><ErrorState icon={ChartColumn} title={t('finance:panel.insightsUnavailable')} error={error} onRetry={reload} /></div>;
   const rtl = i18n.dir() === 'rtl';
   const largest = Math.max(...data.categories.map((item) => item.value), 1);
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
-      <Card title={t('dashboard:ui.cashFlow')} description={t('dashboard:ui.incomeVsExpensesLast6Months')} actions={<p className="flex gap-3 text-xs text-muted">{[['income', 'success'], ['expenses', 'primary']].map(([key, token]) => <span key={key} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: color(token) }} />{t(`navigation:${key}`)}</span>)}</p>}>
+      <Card title={t('dashboard:ui.cashFlow')} description={t('dashboard:ui.incomeVsExpensesLast6Months')} actions={<p className="flex gap-3 text-xs text-muted">{['income', 'expenses'].map((key) => <span key={key} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: colors[key] }} />{t(`navigation:${key}`)}</span>)}</p>}>
         <div className="mt-2 h-52" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data.cashflow} barGap={2} barCategoryGap="28%" margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="month" reversed={rtl} tickFormatter={(month) => formatMonth(month)} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: color('muted') }} />
-              <YAxis orientation={rtl ? 'right' : 'left'} width={52} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: color('muted') }} tickFormatter={(value) => new Intl.NumberFormat(rtl ? 'ar-DZ' : 'en-DZ', { notation: 'compact' }).format(value)} />
-              <Tooltip cursor={{ fill: color('hover') }} content={<ChartTooltip currency={currency} />} />
-              <Bar dataKey="income" fill={color('success')} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-              <Bar dataKey="expenses" fill={color('primary')} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+              <XAxis dataKey="month" reversed={rtl} tickFormatter={(month) => formatMonth(month)} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: colors.axis }} />
+              <YAxis orientation={rtl ? 'right' : 'left'} width={52} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: colors.axis }} tickFormatter={(value) => new Intl.NumberFormat(rtl ? 'ar-DZ' : 'en-DZ', { notation: 'compact' }).format(value)} />
+              <Tooltip cursor={{ fill: colors.cursor }} content={<ChartTooltip currency={currency} />} />
+              <Bar dataKey="income" fill={colors.income} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+              <Bar dataKey="expenses" fill={colors.expenses} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>

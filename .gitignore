@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 graphify-out/
 server/.env
+# Licensed font files: may be used by the app, not redistributed (docs/ARABIC-FONT.md)
+client/public/fonts/thmanyah/

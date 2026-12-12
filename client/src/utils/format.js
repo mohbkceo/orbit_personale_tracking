@@ -62,3 +62,14 @@ export const formatSoon = (date) => {
   const text = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(distance, 'day');
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 };
+// Calendar days arrive as YYYY-MM-DD, so they are formatted in UTC and never shift.
+const dayFormat = (options) => new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', ...options });
+/** A chart interval on an axis: "12 Dec", or "Dec" for whole months. */
+export const formatTick = (key, granularity) => dayFormat(granularity === 'month' ? { month: 'short' } : { day: 'numeric', month: 'short' }).format(new Date(key));
+/** "12 Dec 2026", or "1 – 7 Dec 2026" when the interval spans several days. */
+export const formatSpan = (from, to) => {
+  const format = dayFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+  return from === to ? format.format(new Date(from)) : format.formatRange(new Date(from), new Date(to));
+};
+export const formatPercent = (value, options = {}) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0, ...options }).format((Number(value) || 0) / 100);
+export const formatCompact = (value) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value);

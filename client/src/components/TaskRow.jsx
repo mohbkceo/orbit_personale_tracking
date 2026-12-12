@@ -20,12 +20,12 @@ export function TaskRow({ task, busy, onToggle, onEdit, actions }) {
       <span className={cn('grid h-5 w-5 place-items-center rounded-full border-[1.5px] transition-colors', done ? 'border-primary bg-primary text-primary-text' : 'border-text/35 text-transparent group-hover/check:border-primary group-hover/check:text-primary')}><Check size={12} strokeWidth={3} /></span>
     </button>
     <button type="button" onClick={() => onEdit?.(task)} disabled={!onEdit} className="min-w-0 flex-1 rounded text-start">
-      <span className={cn('block truncate text-sm font-medium', closed && 'text-muted line-through')}>{task.title}</span>
+      <span dir="auto" className={cn('block truncate text-sm font-medium', closed && 'text-muted line-through')}>{task.title}</span>
       <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
         {day && <span className={cn('shrink-0', overdue && 'font-semibold text-danger')}>{formatDay(day)}{task.dueTime && ` · ${task.dueTime}`}</span>}
         {task.recurring && <Repeat2 size={12} className="shrink-0" aria-label={t('tasks:ui.repeat')} />}
         {day && detail && <span aria-hidden="true">·</span>}
-        <span className="truncate">{detail}</span>
+        <span dir="auto" className="truncate">{detail}</span>
       </span>
     </button>
     {!closed && ['high', 'urgent'].includes(task.priority) && <StatusBadge tone={task.priority === 'urgent' ? 'danger' : 'warning'}>{task.priority}</StatusBadge>}

@@ -58,9 +58,6 @@ export function themeVariables(preset, dark = false) {
   return Object.fromEntries(tokenNames.map((name, index) => [`--color-${name}`, rgb(colors[index])]));
 }
 export function previewStyle(preset, dark = false) { return themeVariables(preset, dark); }
-export function paletteColor(preset, dark, token) {
-  return (themes[preset] || themes.orbit)[dark ? 'dark' : 'light'][tokenNames.indexOf(token)];
-}
 export function applyAppearance(appearance, media) {
   const root = document.documentElement;
   const dark = isDarkMode(appearance.mode, media);

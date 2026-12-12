@@ -1,5 +1,12 @@
 @import '@fontsource/noto-sans-arabic/400.css';
 @import '@fontsource/noto-sans-arabic/700.css';
+
+/* Thmanyah Sans, for Arabic in the signed-in app. The licence does not allow the files in
+   a repository, so they are installed per deployment: see docs/ARABIC-FONT.md. Without
+   them the next font in the stack is used. They only download once Arabic text needs them. */
+@font-face { font-family: 'Thmanyah Sans'; src: url('/fonts/thmanyah/thmanyahsans-Regular.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Thmanyah Sans'; src: url('/fonts/thmanyah/thmanyahsans-Medium.otf') format('opentype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Thmanyah Sans'; src: url('/fonts/thmanyah/thmanyahsans-Bold.otf') format('opentype'); font-weight: 600 900; font-style: normal; font-display: swap; }
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -46,6 +53,15 @@ html[data-surface='app'][data-radius='rounded'] { --orbit-radius: 14px; --orbit-
 body { @apply m-0 min-w-[320px] bg-canvas font-sans text-text antialiased; }
 html[lang='ar'] body { font-family: 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif; }
 html[lang='ar'] .font-display { font-family: 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif; }
+/* Arabic panel typography. Admin and the public site keep their own fonts. */
+html[lang='ar'][data-surface='app'] :is(body, .font-display) { font-family: 'Thmanyah Sans', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif; }
+/* Spacing between letters breaks the joins of Arabic script. */
+html[lang='ar'][data-surface='app'] :is(.page-title, [class*='tracking-']) { letter-spacing: 0; }
+/* Marks above and below the line need more room than Latin text at the same size. */
+html[lang='ar'][data-surface='app'] :is(.text-xs, .text-sm, .text-\[11px\], .text-\[13px\], .card-title):not([class*='leading-']) { line-height: 1.6; }
+/* A title in the other script is cut at its own end, and still lines up with its neighbours. */
+html[dir='rtl'] .truncate[dir='auto'] { text-align: right; }
+html[dir='ltr'] .truncate[dir='auto'] { text-align: left; }
 /* The drawer slides from the reading-start edge in both directions. */
 .orbit-sidebar { transform: translateX(-100%); }
 html[dir='rtl'] .orbit-sidebar { transform: translateX(100%); }
