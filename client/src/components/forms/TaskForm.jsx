@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { endpoints } from '../../api/client.js';
 import { useApp } from '../../context/useApp.js';
+import { useCapabilities } from '../../context/CapabilitiesContext.js';
+import { useData } from '../../hooks/useData.js';
 import { todayInput } from '../../utils/format.js';
 import { Disclosure, ModalActions } from '../ui.jsx';
 
@@ -18,7 +20,22 @@ const reminderChoice = (task, settings) => {
   return task.reminderMode === 'off' || task.taskReminderState === 'muted' ? 'off' : 'automatic';
 };
 
+// Mounted only inside the optional details disclosure.
+function TaskLink({ resource, value, onChange }) {
+  const { t } = useTranslation();
+  const { data, error } = useData(() => endpoints.list(resource).then(result => result.data), resource);
+  return <label className="min-w-0">
+    <span className="label">{t(`navigation:${resource}`)}</span>
+    <select className="field" value={value || ''} onChange={onChange} disabled={!data}>
+      <option value="">—</option>
+      {data?.map(item => <option key={item._id} value={item._id}>{item.title || item.name}</option>)}
+    </select>
+    {error && <span className="text-xs text-danger">{error}</span>}
+  </label>;
+}
+
 export function TaskForm({ task, onDone, onCancel }) {
+  const access = useCapabilities();
   const { t } = useTranslation();
   const { toast, reward, settings } = useApp();
   const navigate = useNavigate();
@@ -90,6 +107,12 @@ export function TaskForm({ task, onDone, onCancel }) {
           <input className="field" value={form.nextAction} onChange={set('nextAction')} placeholder={t('tasks:ui.oneConcreteStep')} maxLength={500} />
         </label>
         <div className="grid grid-cols-2 gap-3">
+          {access?.allowed('goals') && (!task?.relatedEntityType || task.relatedEntityType === 'goal') &&
+            <TaskLink resource="goals" value={form.goalId === undefined ? task?.relatedEntityId : form.goalId}
+              onChange={event => setForm({ ...form, goalId: event.target.value || null })} />}
+          {access?.allowed('projects') &&
+            <TaskLink resource="projects" value={form.projectId === undefined ? task?.projectId?._id || task?.projectId : form.projectId}
+              onChange={event => setForm({ ...form, projectId: event.target.value || null })} />}
           <label>
             <span className="label">{t('tasks:ui.exactTime')}</span>
             <input type="time" className="field" value={form.dueTime} onChange={set('dueTime')} />

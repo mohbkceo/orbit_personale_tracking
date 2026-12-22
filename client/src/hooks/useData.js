@@ -22,5 +22,13 @@ export function useData(loader, reloadKey = '') {
     finally { if (current()) setLoading(false); }
   }, []);
   useEffect(() => { load(); window.addEventListener('orbit:refresh', load); return () => window.removeEventListener('orbit:refresh', load); }, [load, stableReloadKey]);
-  return { data, setData, loading, error, reload: load };
+  // A mutation response supersedes any read that was already in flight.
+  const replace = useCallback((next) => {
+    requestRef.current += 1;
+    hasDataRef.current = true;
+    setData(next);
+    setLoading(false);
+    setError('');
+  }, []);
+  return { data, setData: replace, loading, error, reload: load };
 }

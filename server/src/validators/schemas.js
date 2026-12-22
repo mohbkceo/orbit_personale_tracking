@@ -39,6 +39,7 @@ export const debtPaymentInput = z.object({
 });
 
 export const taskInput = z.object({
+  goalId: id.nullish(),
   title: z.string().trim().min(1).max(180), description: z.string().max(3000).default(''),
   status: z.enum(['todo', 'in_progress', 'completed', 'cancelled']).default('todo'),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'), dueDate: optionalDate,

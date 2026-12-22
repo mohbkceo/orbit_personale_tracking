@@ -6,14 +6,16 @@ import { useApp } from '../context/useApp.js';
 import { useConfirm } from '../context/ConfirmContext.js';
 import { TaskForm } from './forms/TaskForm.jsx';
 import { Modal } from './ui.jsx';
+import { useTaskRefresh } from '../hooks/useTaskRefresh.js';
 
 /** Everything a task list can do, shared by Tasks and the dashboard. */
-export function useTasks({ onChanged, focus }) {
+export function useTasks({ onChanged, focus, onBackgroundRefresh }) {
   const { t } = useTranslation();
   const { toast, reward } = useApp();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(null);
   const [form, setForm] = useState({ open: false, task: null });
+  useTaskRefresh(onChanged, onBackgroundRefresh);
   async function run(task, request, message) {
     setBusy(task._id);
     try {

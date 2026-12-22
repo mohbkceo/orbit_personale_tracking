@@ -15,6 +15,7 @@ import { Bill, Subscription, Goal } from '../models/Planning.js';
 
 import { Contact, Project, Note, Habit, Wishlist } from '../models/Personal.js';
 
+import { WeeklyPlan } from '../models/WeeklyPlan.js';
 import { DailyFocus } from '../models/DailyFocus.js';
 import { Setting } from '../models/Setting.js';
 import { Activity } from '../models/Activity.js';
@@ -71,6 +72,7 @@ async function clearDemoData(userId) {
     Reminder.deleteMany({ user: userId }),
 
     DailyFocus.deleteMany({ user: userId }),
+    WeeklyPlan.deleteMany({ user: userId }),
     Activity.deleteMany({ user: userId }),
 
     Transaction.deleteMany({ user: userId }),

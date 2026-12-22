@@ -33,6 +33,19 @@ export async function withFeatureLimit(userId, key, Model, filter, create) {
   const limits = [decision.limit, legacyTask?.limit].filter((value) => Number.isInteger(value));
   const limit = limits.length ? Math.min(...limits) : null;
   if (limit == null) return create();
+  return withUserLock(userId, key, async () => {
+    const used = await Model.countDocuments({ user: userId, ...filter });
+    if (used >= limit) {
+      const error = new AppError('Your plan limit has been reached.', 409, undefined, 'FEATURE_LIMIT_EXCEEDED');
+      error.feature = key;
+      error.upgradePlan = decision.presentation.recommendedPlan?.slug;
+      throw error;
+    }
+    return create();
+  });
+}
+
+export async function withUserLock(userId, key, operation) {
   const lockId = `${userId}:${key}`;
   const token = crypto.randomUUID();
   let acquired = false;
@@ -50,14 +63,7 @@ export async function withFeatureLimit(userId, key, Model, filter, create) {
   }
   if (!acquired) throw new AppError('This feature is busy. Please try again.', 503, undefined, 'FEATURE_LIMIT_BUSY');
   try {
-    const used = await Model.countDocuments({ user: userId, ...filter });
-    if (used >= limit) {
-      const error = new AppError('Your plan limit has been reached.', 409, undefined, 'FEATURE_LIMIT_EXCEEDED');
-      error.feature = key;
-      error.upgradePlan = decision.presentation.recommendedPlan?.slug;
-      throw error;
-    }
-    return await create();
+    return await operation();
   } finally {
     await FeatureQuotaLock.updateOne({ _id: lockId, token }, { $set: { lockedUntil: new Date(0) } });
   }

@@ -57,8 +57,8 @@ Object.assign(messages.en, { bundleTitle_zero: '☀️ No things to handle', bun
 Object.assign(messages.ar, { bundleTitle_zero: '☀️ لا توجد أمور للمتابعة', bundleTitle_two: '☀️ أمران يستحقان المتابعة', bundleTitle_few: '☀️ {{count}} أمور تستحق المتابعة', bundleTitle_many: '☀️ {{count}} أمرًا يستحق المتابعة' });
 Object.assign(messages.en, { focusPlanCount_zero: '✓ Focus plan saved: no tasks.', focusPlanCount_two: '✓ Focus plan saved: two tasks.', focusPlanCount_few: '✓ Focus plan saved: {{count}} tasks.', focusPlanCount_many: '✓ Focus plan saved: {{count}} tasks.', todaysFocusCount_zero: "Today's focus has no tasks.", todaysFocusCount_two: "Today's focus has two tasks.", todaysFocusCount_few: "Today's focus has {{count}} tasks.", todaysFocusCount_many: "Today's focus has {{count}} tasks." });
 Object.assign(messages.ar, { focusPlanCount_zero: '✓ تم حفظ خطة التركيز: لا توجد مهام.', focusPlanCount_two: '✓ تم حفظ خطة التركيز: مهمتان.', focusPlanCount_few: '✓ تم حفظ خطة التركيز: {{count}} مهام.', focusPlanCount_many: '✓ تم حفظ خطة التركيز: {{count}} مهمة.', todaysFocusCount_zero: 'لا توجد مهام في تركيز اليوم.', todaysFocusCount_two: 'يتضمن تركيز اليوم مهمتين.', todaysFocusCount_few: 'يتضمن تركيز اليوم {{count}} مهام.', todaysFocusCount_many: 'يتضمن تركيز اليوم {{count}} مهمة.' });
-Object.assign(messages.en, { chooseDate: 'Choose date' });
-Object.assign(messages.ar, { chooseDate: 'اختر تاريخًا' });
+Object.assign(messages.en, { chooseDate: 'Choose date', plannedToday: 'Planned for today' });
+Object.assign(messages.ar, { chooseDate: 'اختر تاريخًا', plannedToday: 'خطة اليوم' });
 export function telegramText(settings, key, values = {}) {
   const language = normalizeLanguage(typeof settings === 'string' ? settings : settings?.language);
   const pluralKey = values.count === undefined ? key : `${key}_${new Intl.PluralRules(language).select(Number(values.count))}`;

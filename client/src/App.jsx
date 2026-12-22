@@ -19,6 +19,7 @@ function LocaleGate() {
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Tasks = lazy(() => import('./pages/Tasks.jsx'));
+const WeeklyPlanner = lazy(() => import('./pages/WeeklyPlanner.jsx'));
 const Reminders = lazy(() => import('./pages/Reminders.jsx'));
 const Events = lazy(() => import('./pages/Events.jsx'));
 const Transactions = lazy(() => import('./pages/Transactions.jsx'));
@@ -141,6 +142,7 @@ export default function App() {
           >
             <Route index element={gate('dashboard', <Dashboard />)} />
             <Route path="tasks" element={gate('tasks', <Tasks />)} />
+            <Route path="weekly-planner" element={gate('tasks', <WeeklyPlanner />)} />
             <Route path="reminders" element={gate('reminders', <Reminders />)} />
             <Route path="events" element={gate('events', <Events />)} />
             <Route path="money/accounts" element={gate('accounts', <Accounts />)} />

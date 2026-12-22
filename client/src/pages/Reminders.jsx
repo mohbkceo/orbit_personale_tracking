@@ -7,6 +7,7 @@ import { useApp } from '../context/useApp.js';
 import { useCapabilities } from '../context/CapabilitiesContext.js';
 import { useConfirm } from '../context/ConfirmContext.js';
 import { useData } from '../hooks/useData.js';
+import { useTaskRefresh } from '../hooks/useTaskRefresh.js';
 import { cn, displayValue, formatMoment, formatNumber } from '../utils/format.js';
 import { ReminderForm } from '../components/forms/ReminderForm.jsx';
 import { Menu } from '../components/Menu.jsx';
@@ -146,6 +147,7 @@ export default function Reminders() {
     () => Promise.all(['open', 'history'].map((kind) => endpoints.list('reminders', { view: kind, limit: 100, ...(link || {}) }))).then(([open, history]) => ({ open: open.data, history: history.data })),
     `${entityType}:${entityId}`,
   );
+  useTaskRefresh(reload);
   const { open = [], history = [] } = data || {};
   const now = Date.now();
   const groups = Object.fromEntries(groupNames.map((name) => [name, []]));

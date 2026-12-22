@@ -8,7 +8,13 @@ api.interceptors.request.use((config) => {
   if (String(config.url || '').startsWith('/admin/') && !['get', 'head'].includes(String(config.method || 'get').toLowerCase())) config.headers['X-Orbit-Admin-Action'] = '1';
   return config;
 });
-api.interceptors.response.use((response) => response.data, (error) => {
+api.interceptors.response.use((response) => {
+  const { url, method } = response.config;
+  if (method !== 'get' && /^\/(tasks|weekly-planner|reminders|daily-focus)(\/|$)/.test(url)) {
+    try { localStorage.setItem('orbit-task-change', String(Date.now())); } catch { /* Storage is optional. */ }
+  }
+  return response.data;
+}, (error) => {
   const failure = new Error(error.response?.data?.message || error.message || 'Something went wrong');
   failure.code = error.response?.data?.code;
   failure.status = error.response?.status;

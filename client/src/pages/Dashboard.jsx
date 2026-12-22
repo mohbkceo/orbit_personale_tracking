@@ -57,9 +57,10 @@ function TasksCard({ data, tasks }) {
   const { t } = useTranslation();
   // Focus tasks already have their own list beside this one.
   const focused = new Set((data.focus?.items || []).map((item) => item.task?._id));
-  const open = data.openTasks.filter((task) => !focused.has(task._id));
-  // Already ordered by due date, so anything late or due today leads.
-  const shown = open.slice(0, 5);
+  const planned = (data.plannedTasks || []).filter(task => !focused.has(task._id));
+  const plannedIds = new Set(planned.map(task => task._id));
+  const open = data.openTasks.filter(task => !focused.has(task._id) && !plannedIds.has(task._id));
+  const shown = [...planned, ...open].slice(0, 5);
   return (
     <Card flush title={t('dashboard:panel.nextTasks')} actions={<><button type="button" className="icon-btn" aria-label={t('tasks:ui.newTask')} title={t('tasks:ui.newTask')} onClick={tasks.create}><Plus size={17} /></button><ViewAll to="/panel/tasks" label={t('navigation:tasks')} /></>}>
       {shown.length ? shown.map((task) => <TaskRow key={task._id} task={task} busy={tasks.busy === task._id} onToggle={tasks.toggle} onEdit={tasks.edit} actions={tasks.actions(task)} />) : <p className="px-4 pb-4 text-sm text-muted">{t(data.openTasks.length ? 'dashboard:panel.allInFocus' : 'dashboard:ui.noOpenTasksAddOneToGetStarted')}</p>}
@@ -83,7 +84,7 @@ export default function Dashboard() {
   // Changing the period refetches this one request; the previous figures stay, dimmed, until it lands.
   const insight = useData(() => api.get('/dashboard/analytics', { params: { period: period.key, from: period.from, to: period.to } }).then((response) => ({ ...response.data, request })), request);
   const reload = () => Promise.all([day.reload(), insight.reload()]);
-  const tasks = useTasks({ onChanged: reload, focus: day.data?.focus });
+  const tasks = useTasks({ onChanged: reload, onBackgroundRefresh: day.reload, focus: day.data?.focus });
 
   if (day.loading) return <SkeletonPage />;
   if (!day.data) return <div className="panel"><ErrorState icon={TrendingUp} title={t('dashboard:ui.dashboardUnavailable')} error={day.error} onRetry={reload} /></div>;

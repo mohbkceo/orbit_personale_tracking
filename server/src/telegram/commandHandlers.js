@@ -13,7 +13,9 @@ import { escapeRegex } from '../utils/query.js';
 import { resolveTelegramAccount } from './accountResolver.js';
 import { escapeHtml as h, money, rows, taskDue, localDate, localDay } from './formatters.js';
 import { setPending } from './sessionService.js';
-import { assertFeature } from '../services/entitlementService.js';
+import { plannedForDay } from '../services/weeklyPlanner.js';
+import { dailyPlanText } from './dailyPlan.js';
+import { assertFeature, canAccess } from '../services/entitlementService.js';
 import { telegramText as tr } from '../i18n/telegram.js';
 
 const open = { archived: false, status: { $in: ['todo', 'in_progress'] } };
@@ -67,7 +69,9 @@ export async function executeIntent(userId, parsed, settings, session) {
   if (parsed.intent === 'SHOW_TODAY') {
     const [summary, finance] = await Promise.all([dashboardSummary(userId, { timezone: settings.timezone }), telegramFinancialSummary(userId, settings.timezone)]);
     const today = finance.today;
-    return { text: `<b>ORBIT — ${tr(settings, 'today')}</b>\n\n<b>${tr(settings, 'tasks')}</b>\n${localizedNumber(settings, summary.tasks.open)} ${tr(settings, 'open')} · ${localizedNumber(settings, summary.tasks.overdue)} ${tr(settings, 'overdue')}\n\n<b>${tr(settings, 'money')}</b>\n${tr(settings, 'sales')}: ${localizedMoney(settings, today.sales, settings.defaultCurrency)}\n${tr(settings, 'otherIncome')}: ${localizedMoney(settings, today.otherIncome, settings.defaultCurrency)}\n${tr(settings, 'expenses')}: ${localizedMoney(settings, today.expenses, settings.defaultCurrency)}\n${tr(settings, 'net')}: ${today.net >= 0 ? '+' : ''}${localizedMoney(settings, today.net, settings.defaultCurrency)}\n\n<b>${tr(settings, 'debts')}</b>\n${tr(settings, 'toReceive')}: ${localizedMoney(settings, summary.debts.receivable, settings.defaultCurrency)}\n${tr(settings, 'toPay')}: ${localizedMoney(settings, summary.debts.payable, settings.defaultCurrency)}`, markup: rows([[tr(settings, 'tasks'), 'nav:tasks'], [tr(settings, 'addTask'), 'quick:task']], [[tr(settings, 'debts'), 'nav:debts'], [tr(settings, 'addDebt'), 'quick:din']], [[tr(settings, 'sales'), 'nav:sales'], [tr(settings, 'addSale'), 'quick:sale']]) };
+    const planned = (await canAccess(userId, 'tasks')).allowed
+      ? await plannedForDay(userId, localDay(new Date(), settings.timezone)) : [];
+    return { text: `<b>ORBIT — ${tr(settings, 'today')}</b>\n\n<b>${tr(settings, 'tasks')}</b>\n${localizedNumber(settings, summary.tasks.open)} ${tr(settings, 'open')} · ${localizedNumber(settings, summary.tasks.overdue)} ${tr(settings, 'overdue')}${dailyPlanText(planned, settings, 2800)}\n\n<b>${tr(settings, 'money')}</b>\n${tr(settings, 'sales')}: ${localizedMoney(settings, today.sales, settings.defaultCurrency)}\n${tr(settings, 'otherIncome')}: ${localizedMoney(settings, today.otherIncome, settings.defaultCurrency)}\n${tr(settings, 'expenses')}: ${localizedMoney(settings, today.expenses, settings.defaultCurrency)}\n${tr(settings, 'net')}: ${today.net >= 0 ? '+' : ''}${localizedMoney(settings, today.net, settings.defaultCurrency)}\n\n<b>${tr(settings, 'debts')}</b>\n${tr(settings, 'toReceive')}: ${localizedMoney(settings, summary.debts.receivable, settings.defaultCurrency)}\n${tr(settings, 'toPay')}: ${localizedMoney(settings, summary.debts.payable, settings.defaultCurrency)}`, markup: rows([[tr(settings, 'tasks'), 'nav:tasks'], [tr(settings, 'addTask'), 'quick:task']], [[tr(settings, 'debts'), 'nav:debts'], [tr(settings, 'addDebt'), 'quick:din']], [[tr(settings, 'sales'), 'nav:sales'], [tr(settings, 'addSale'), 'quick:sale']]) };
   }
   if (parsed.intent === 'SHOW_MONEY') {
     const summary = await dashboardSummary(userId);

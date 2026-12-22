@@ -8,6 +8,7 @@ import { Bill, Subscription } from '../models/Planning.js';
 import { Reminder } from '../models/Reminder.js';
 import { Task } from '../models/Task.js';
 import { listGoals } from './goalService.js';
+import { plannedForDay } from './weeklyPlanner.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -87,7 +88,7 @@ export async function dashboardToday(userId, { settings, can, now = new Date() }
   const today = new Date(`${dayjs(now).tz(settings.timezone || 'Africa/Algiers').format('YYYY-MM-DD')}T00:00:00.000Z`);
   const tomorrow = dayjs.utc(today).add(1, 'day').toDate();
   const openTasks = { user, archived: false, status: { $in: ['todo', 'in_progress'] } };
-  const [accounts, dueToday, overdue, reminders, bills, debts, goals] = await Promise.all([
+  const [accounts, dueToday, overdue, reminders, bills, debts, goals, plannedTasks] = await Promise.all([
     can.accounts ? Account.countDocuments({ user, archived: false }) : 0,
     can.tasks ? Task.countDocuments({ ...openTasks, dueDate: { $gte: today, $lt: tomorrow } }) : 0,
     can.tasks ? Task.countDocuments({ ...openTasks, dueDate: { $ne: null, $lt: today } }) : 0,
@@ -95,11 +96,13 @@ export async function dashboardToday(userId, { settings, can, now = new Date() }
     planned(user, today, can),
     can.debts ? Debt.aggregate([{ $match: { user, archived: false, status: { $ne: 'paid' } } }, { $group: { _id: { type: '$type', currency: '$currency' }, total: { $sum: '$remainingAmount' } } }]) : [],
     can.goals ? listGoals(userId) : [],
+    can.tasks ? plannedForDay(user, today.toISOString().slice(0, 10)) : [],
   ]);
   const ranked = rankGoals(goals);
   return {
     accounts,
     tasks: { dueToday, overdue },
+    plannedTasks: plannedTasks.filter(task => task.status !== 'completed'),
     reminders,
     planned: bills,
     debts: debts.map((row) => ({ type: row._id.type, currency: row._id.currency || 'DZD', total: row.total })),

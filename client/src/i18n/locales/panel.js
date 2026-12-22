@@ -281,9 +281,43 @@ const copy = {
 };
 
 const translate = (entry, index) => Array.isArray(entry) ? entry[index] : Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, translate(value, index)]));
+const planner = {
+  focus: ['Weekly focus', 'أولويات الأسبوع'],
+  prompt: ['What are the most important things you want to accomplish this week?', 'ما أهم الأمور التي تريد إنجازها هذا الأسبوع؟'],
+  addFocus: ['Add a priority', 'إضافة أولوية'],
+  limit: ['Choose up to 3', 'اختر حتى ٣ أولويات'],
+  full: ['This week already has 3 priorities. Replace or remove one first.', 'لهذا الأسبوع ٣ أولويات بالفعل. استبدل أو أزل إحداها أولاً.'],
+  changed: ['The plan changed. Please try again.', 'تغيّرت الخطة. حاول مرة أخرى.'],
+  progress: ['{{ratio}} completed', 'تم إنجاز {{ratio}}'],
+  today: ['Planned today', 'ضمن خطة اليوم'],
+  current: ['This Week', 'هذا الأسبوع'],
+  previous: ['Previous week', 'الأسبوع السابق'],
+  next: ['Next week', 'الأسبوع التالي'],
+  addDay: ['Add to {{day}}', 'إضافة إلى يوم {{day}}'],
+  search: ['Find a task or type a new one', 'ابحث عن مهمة أو اكتب مهمة جديدة'],
+  replace: ['Replace priority', 'استبدال الأولوية'],
+  earlier: ['Move up', 'تقديم الأولوية'],
+  later: ['Move down', 'تأخير الأولوية'],
+  unfocus: ['Remove from focus', 'إزالة من الأولويات'],
+  unschedule: ['Remove from day', 'إزالة من اليوم'],
+  schedule: ['Choose day and time', 'اختيار اليوم والوقت'],
+  day: ['Day', 'اليوم'],
+  time: ['Time (optional)', 'الوقت (اختياري)'],
+  review: ['Weekly review', 'مراجعة الأسبوع'],
+  planned: ['Planned tasks', 'المهام المخططة'],
+  reflect: ['What could you improve next week?', 'ما الذي يمكنك تحسينه الأسبوع المقبل؟'],
+  unfinished: ['Unfinished tasks', 'المهام غير المكتملة'],
+  move: ['Move to next week', 'نقل إلى الأسبوع المقبل'],
+  moved: ['Moved to next week', 'تم النقل إلى الأسبوع المقبل'],
+  back: ['Return to task list', 'إعادة إلى قائمة المهام'],
+  returned: ['Returned to task list', 'تمت الإعادة إلى قائمة المهام'],
+  moveFull: ['Next week already has 3 priorities. Free a place first.', 'للأسبوع المقبل ٣ أولويات بالفعل. أزل إحداها أولاً.'],
+};
 /** Add the panel copy to a finished locale catalog. */
 export function extendWithPanel(messages, language) {
   const index = language === 'ar' ? 1 : 0;
+  messages.navigation.planner = ['Weekly Planner', 'المخطط الأسبوعي'][index];
+  messages.planner = translate(planner, index);
   for (const [namespace, sections] of Object.entries(copy)) {
     for (const [section, entries] of Object.entries(sections)) messages[namespace][section] = { ...messages[namespace][section], ...translate(entries, index) };
   }

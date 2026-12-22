@@ -47,6 +47,17 @@ const mount = async () => { render(<MemoryRouter><Dashboard /></MemoryRouter>); 
 const summary = () => screen.getByRole('region', { name: 'Financial overview' });
 const periods = () => api.get.mock.calls.filter(([path]) => path === '/dashboard/analytics').map(([, options]) => options.params.period);
 
+it('leads with today’s plan, even for undated tasks, without repeating tasks', async () => {
+  today.plannedTasks = [
+    { _id: 't2', title: 'Book flights', status: 'todo', plannedTime: '09:30' },
+    { _id: 't1', title: 'Pay rent', status: 'todo', plannedTime: '' },
+  ];
+  await mount();
+  expect(screen.getByText('Planned today · 09:30')).toBeTruthy();
+  expect(screen.getAllByText('Pay rent')).toHaveLength(1);
+  expect(screen.getByText('Book flights')).toBeTruthy();
+});
+
 describe('financial overview and period', () => {
   it('shows the present balance beside period totals, and names other currencies instead of adding them', async () => {
     await mount();

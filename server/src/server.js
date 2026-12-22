@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { startJobs } from './jobs/scheduler.js';
 import { TelegramSession } from './models/TelegramSession.js';
 import { TaskDigestDelivery } from './models/TaskDigestDelivery.js';
+import { WeeklyPlan } from './models/WeeklyPlan.js';
 import { DzEvent } from './models/DzEvent.js';
 import { EventSubscription } from './models/EventSubscription.js';
 import { EventDiscoveryDelivery } from './models/EventDiscoveryDelivery.js';
@@ -53,6 +54,7 @@ if (env.SLICKPAY_ENABLED) {
 await AccessSubscription.createIndexes();
 await TelegramSession.createIndexes();
 await TaskDigestDelivery.createIndexes();
+await WeeklyPlan.createIndexes();
 await ensureDashboardIndexes();
 await Promise.all([DzEvent.createIndexes(), EventSubscription.createIndexes(), EventDiscoveryDelivery.createIndexes()]);
 const server = app.listen(env.PORT, () => {

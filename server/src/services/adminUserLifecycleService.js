@@ -28,6 +28,7 @@ import { Setting } from '../models/Setting.js';
 import { OnboardingResponse } from '../models/OnboardingResponse.js';
 import { Activity } from '../models/Activity.js';
 import { DailyFocus } from '../models/DailyFocus.js';
+import { WeeklyPlan } from '../models/WeeklyPlan.js';
 import { TaskExecutionEvent } from '../models/TaskExecutionEvent.js';
 import { TaskDigestDelivery } from '../models/TaskDigestDelivery.js';
 import { EventSubscription } from '../models/EventSubscription.js';
@@ -63,6 +64,7 @@ export const workspaceModels = [
   Setting,
   Activity,
   DailyFocus,
+  WeeklyPlan,
   TaskExecutionEvent,
   TaskDigestDelivery,
   EventSubscription,

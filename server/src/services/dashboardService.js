@@ -46,7 +46,7 @@ export async function dashboardSummary(userId, options = {}) {
     accountBalances(userId, { archived: false }),
     Transaction.aggregate([{ $match: { ...active, date: { $gte: start, ...(options.timezone ? { $lt: end } : { $lte: end }) }, type: { $in: ['income', 'expense'] } } }, { $group: { _id: '$type', total: { $sum: '$amount' } } }]),
     Debt.aggregate([{ $match: { user, archived: false, status: { $ne: 'paid' } } }, { $group: { _id: '$type', total: { $sum: '$remainingAmount' } } }]),
-    Task.aggregate([{ $match: { user, archived: false } }, { $group: { _id: '$status', total: { $sum: 1 }, overdue: { $sum: { $cond: [{ $and: [{ $lt: ['$dueDate', options.timezone ? todayStart : new Date()] }, { $not: { $in: ['$status', ['completed', 'cancelled']] } }] }, 1, 0] } } } }]),
+    Task.aggregate([{ $match: { user, archived: false } }, { $group: { _id: '$status', total: { $sum: 1 }, overdue: { $sum: { $cond: [{ $and: [{ $eq: [{ $type: '$dueDate' }, 'date'] }, { $lt: ['$dueDate', options.timezone ? todayStart : new Date()] }, { $not: { $in: ['$status', ['completed', 'cancelled']] } }] }, 1, 0] } } } }]),
     Transaction.find(active).populate([{ path: 'accountId', match: { user } }, { path: 'destinationAccountId', match: { user } }]).sort({ date: -1 }).limit(7),
     Bill.find({ user, status: { $ne: 'paid' }, dueDate: { $lte: dayjs().add(30, 'day').toDate() } }).sort({ dueDate: 1 }).limit(5),
     Subscription.find({ user, status: 'active', nextBillingDate: { $lte: dayjs().add(30, 'day').toDate() } }).sort({ nextBillingDate: 1 }).limit(5),

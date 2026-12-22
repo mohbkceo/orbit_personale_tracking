@@ -3,6 +3,7 @@ import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { Task } from '../models/Task.js';
 import { Project } from '../models/Personal.js';
+import { Goal } from '../models/Planning.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeRegex, pagination } from '../utils/query.js';
 import { recordActivity } from './activityService.js';
@@ -31,7 +32,11 @@ export async function materializeNextTaskOccurrence(userId, task) {
   let following;
   try {
     const projectId = task.projectId && (await canAccess(userId, 'projects')).allowed && await Project.exists({ _id: task.projectId, user: userId }) ? task.projectId : null;
-    following = await createTask(userId, { title: task.title, description: task.description, nextAction: task.nextAction, estimatedMinutes: task.estimatedMinutes, status: 'todo', priority: task.priority, dueDate: new Date(`${day}T00:00:00.000Z`), dueTime: task.dueTime, category: task.category, projectId, recurring: true, recurringRule: task.recurringRule.toObject(), tags: task.tags, reminderMode: task.reminderMode, taskReminderState: task.taskReminderState, seriesId, occurrenceKey: day, createdVia: 'system' });
+    const goalId = task.relatedEntityType === 'goal' && task.relatedEntityId &&
+      (await canAccess(userId, 'goals')).allowed &&
+      await Goal.exists({ _id: task.relatedEntityId, user: userId, deletedAt: null })
+      ? task.relatedEntityId : undefined;
+    following = await createTask(userId, { goalId, title: task.title, description: task.description, nextAction: task.nextAction, estimatedMinutes: task.estimatedMinutes, status: 'todo', priority: task.priority, dueDate: new Date(`${day}T00:00:00.000Z`), dueTime: task.dueTime, category: task.category, projectId, recurring: true, recurringRule: task.recurringRule.toObject(), tags: task.tags, reminderMode: task.reminderMode, taskReminderState: task.taskReminderState, seriesId, occurrenceKey: day, createdVia: 'system' });
   } catch (error) {
     if (error.code !== 11000) throw error;
     following = await Task.findOne({ user: userId, seriesId, occurrenceKey: day });
@@ -41,9 +46,18 @@ export async function materializeNextTaskOccurrence(userId, task) {
   return following;
 }
 
-export async function createTask(userId, input) {
+async function taskLinks(userId, input) {
   if (input.projectId) await assertFeature(userId, 'projects');
   if (input.projectId && !(await Project.exists({ _id: input.projectId, user: userId }))) throw new AppError('Project not found', 404);
+  if (input.goalId === undefined) return input;
+  const { goalId, ...fields } = input;
+  await assertFeature(userId, 'goals');
+  if (goalId && !(await Goal.exists({ _id: goalId, user: userId, deletedAt: null }))) throw new AppError('Goal not found', 404);
+  return { ...fields, relatedEntityType: goalId ? 'goal' : null, relatedEntityId: goalId };
+}
+
+export async function createTask(userId, input) {
+  input = await taskLinks(userId, input);
   const settings = await getSettingsDocument(userId);
   const mode = input.reminderMode || settings.reminders?.defaultEntityModes?.task || 'automatic';
   const automation = await getAutomationSettings();
@@ -89,8 +103,7 @@ export async function listTasks(userId, query = {}) {
 export async function updateTask(userId, id, input) {
   const current = await Task.findOne({ _id: id, user: userId });
   if (!current) throw new AppError('Task not found', 404);
-  if (input.projectId) await assertFeature(userId, 'projects');
-  if (input.projectId && !(await Project.exists({ _id: input.projectId, user: userId }))) throw new AppError('Project not found', 404);
+  input = await taskLinks(userId, input);
   const previousStatus = current.status;
   Object.assign(current, input);
   if (['dueDate', 'dueTime', 'recurring', 'recurringRule'].some((key) => key in input)) current.recurrenceEnded = false;

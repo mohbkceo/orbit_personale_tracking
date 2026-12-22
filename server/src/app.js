@@ -15,6 +15,7 @@ import { accountRoutes } from './routes/accounts.js';
 import { transactionRoutes } from './routes/transactions.js';
 import { debtRoutes } from './routes/debts.js';
 import { taskRoutes } from './routes/tasks.js';
+import { plannerRoutes } from './routes/weeklyPlanner.js';
 import { billRoutes, goalRoutes, subscriptionRoutes } from './routes/planning.js';
 import { resourceRoutes } from './routes/resources.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -139,6 +140,7 @@ app.use(
 );
 app.use('/api/debts', userAuth, accessGuard, requireFeature('debts'), debtRoutes);
 app.use('/api/tasks', userAuth, accessGuard, requireFeature('tasks'), taskRoutes);
+app.use('/api/weekly-planner', userAuth, accessGuard, requireFeature('tasks'), plannerRoutes);
 app.use('/api/daily-focus', userAuth, accessGuard, requireFeature('daily-focus'), dailyFocusRoutes);
 app.use('/api/reminders', userAuth, accessGuard, requireFeature('reminders'), reminderRoutes);
 app.use('/api/events', userAuth, accessGuard, requireFeature('events'), eventRoutes);
