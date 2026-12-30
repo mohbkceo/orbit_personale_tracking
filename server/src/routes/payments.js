@@ -17,8 +17,8 @@ export const paymentRoutes = Router();
 paymentRoutes.post('/webhook', (_req, res) => res.status(501).json({ success: false, code: 'WEBHOOK_UNSUPPORTED', message: 'Use authenticated invoice reconciliation.' }));
 paymentRoutes.use(userAuth, rateLimit({ windowMs: 60000, limit: process.env.NODE_ENV === 'test' ? 1000 : 30 }));
 paymentRoutes.get('/orders', asyncHandler(async (req, res) => success(res, (await PaymentOrder.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(20)).map(publicOrder))));
-paymentRoutes.post('/orders', validate(z.strictObject({ planId: z.string().regex(/^[a-f\d]{24}$/i), key: z.uuid() })), asyncHandler(async (req, res) => {
-  const order = await createOrder(req.user, req.body.planId, req.body.key, req, res);
+paymentRoutes.post('/orders', validate(z.strictObject({ planId: z.string().regex(/^[a-f\d]{24}$/i), key: z.uuid(), offer: z.literal('annual').optional() })), asyncHandler(async (req, res) => {
+  const order = await createOrder(req.user, req.body.planId, req.body.key, req, res, req.body.offer);
   return success(res, { order: publicOrder(order), conversion: { name: 'InitiateCheckout', eventId: `checkout:${order._id}`, data: metaCustomData({ planId: String(order.plan), value: order.amountMinor / 100, currency: order.currency, orderId: String(order._id) }) } }, 201);
 }));
 paymentRoutes.get('/orders/:id', asyncHandler(async (req, res) => success(res, publicOrder(await ownedOrder(req.params.id, req.user)))));

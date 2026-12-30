@@ -5,6 +5,7 @@ import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../context/useAuth.js';
 import { Spinner } from '../components/ui.jsx';
 import { loginDestination } from '../utils/navigation.js';
+import { isAnnualCheckout } from '../../../shared/annualOffer.js';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
 import logo from '../marketing/assets/orbit-mark.webp';
 
@@ -182,14 +183,14 @@ export default function Login() {
               {t('auth:createAnAccount')}
             </Link>
           </p>
-          <p className="text-sm text-muted">
+          {!isAnnualCheckout(params.get('next')) && <p className="text-sm text-muted">
             <Link
               to="/pricing"
               className="font-semibold text-text hover:underline"
             >
               {t('auth:viewPlans')}
             </Link>
-          </p>
+          </p>}
         </footer>
       </div>
     </main>

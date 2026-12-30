@@ -16,6 +16,7 @@ import { AccessSubscription } from '../src/models/AccessSubscription.js';
 import { PaymentOrder } from '../src/models/PaymentOrder.js';
 import { AdvertisingConsent } from '../src/models/AdvertisingConsent.js';
 import { AnalyticsEvent } from '../src/models/AnalyticsEvent.js';
+import { annualReport } from '../src/analytics/annualReport.js';
 import { AnalyticsSession } from '../src/models/AnalyticsSession.js';
 import { AnalyticsVisitor } from '../src/models/AnalyticsVisitor.js';
 import { deliverMeta, matchingData, sha256 } from '../src/analytics/metaProvider.js';
@@ -64,6 +65,48 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unexpected external request'); }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('annual campaign', () => {
+  const quote = () => agent.post('/api/payments/orders').send({ planId: String(plan._id), key: randomUUID(), offer: 'annual' });
+  it('checks price and duration at order creation and again before creating an invoice', async () => {
+    await register();
+    await quote().expect(409);
+    plan.durationUnit = 'YEAR';
+    plan.price.amount = 2600;
+    await plan.save();
+    await quote().expect(409);
+    plan.price.amount = 2500;
+    await plan.save();
+    const current = (await quote().expect(201)).body.data.order;
+    plan.durationUnit = 'MONTH';
+    await plan.save();
+    await initiate(current).expect(409);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await AnalyticsEvent.countDocuments({name:'payment_confirmed'})).toBe(0);
+  });
+  it('counts only verified production annual orders after a unique landing visit', async () => {
+    await register();
+    plan.durationUnit = 'YEAR';
+    await plan.save();
+    const view = {name:'page_viewed',path:'/lp/annual',occurredAt:new Date().toISOString()};
+    await agent.post('/api/analytics/events/batch').send({ events: [
+      {...view,eventId:randomUUID()}, {...view,eventId:randomUUID()},
+      {...view,eventId:randomUUID(),name:'annual_cta_clicked',properties:{placement:'hero'}},
+    ] }).expect(200);
+    const current = (await quote().expect(201)).body.data.order;
+    expect(current.offer).toBe('annual');
+    fetch.mockResolvedValueOnce(response(invoice()));
+    await initiate(current).expect(200);
+    fetch.mockResolvedValue(response(paid()));
+    expect((await verify(current)).body.data.state).toBe('PAID');
+    const report = () => annualReport(new Date(0), new Date(Date.now()+1000));
+    expect(await report()).toEqual({visitors:1,purchases:0,conversionRate:0});
+    const purchase = await AnalyticsEvent.findOne({name:'payment_confirmed'}).lean();
+    expect(purchase.properties).toMatchObject({annual:true,environment:'sandbox',value:2500});
+    await AnalyticsEvent.updateOne({_id:purchase._id},{$set:{'properties.environment':'production'}});
+    expect(await report()).toEqual({visitors:1,purchases:1,conversionRate:1});
+  });
+});
 
 describe('registration and entitlement isolation', () => {
   it('registers with only essentials, keeps attribution/session, and grants permanent Free access', async () => {

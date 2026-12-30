@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn(),
 vi.mock('../api/client.js', () => ({ api: { get: mocks.get, post: mocks.post } }));
 vi.mock('../context/useAuth.js', () => ({ useAuth: () => ({ loading: false, user: mocks.user, refresh: mocks.refresh }) }));
 vi.mock('../analytics/meta.js', () => ({ meta: { event: mocks.event } }));
-vi.mock('../analytics/client.js', () => ({ analytics: { session: vi.fn() } }));
+vi.mock('../analytics/client.js', () => ({ analytics: { session: vi.fn(), track: vi.fn() } }));
 const plan = { name: 'Orbit month', durationValue: 1, durationUnit: 'MONTH', features: [{ key: 'tasks', name: 'Tasks', type: 'LIMIT', limit: 50 }] };
 const order = { id: 'order1', plan, state: 'PROCESSING', invoiceId: '123', amount: 2500, currency: 'DZD' };
 beforeEach(() => {
@@ -16,6 +16,26 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe('checkout return and recovery', () => {
+  const annual = { id: 'a'.repeat(24), slug: 'plus', price: { amount: 2500, currency: 'DZD' }, durationUnit: 'DAY', durationValue: 365 };
+  const entry = '/checkout?plan=' + annual.id + '&offer=annual';
+  it('offers configured sales instructions without claiming a payment when SlickPay is disabled', async () => {
+    const config = { payments: { enabled: false }, sales: { whatsappNumber: '213555123456', whatsappMessage: 'Hi' } };
+    mocks.get.mockImplementation(async path => ({ data: path === '/public/config' ? config : [annual] }));
+    render(<MemoryRouter initialEntries={[entry]}><Checkout /></MemoryRouter>);
+    const link = await screen.findByRole('link', { name: 'Get payment instructions on WhatsApp' });
+    expect(decodeURIComponent(link.href)).toContain('2,500 DZD');
+    expect(screen.queryByLabelText('Billing email')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.event).not.toHaveBeenCalled();
+  });
+  it('prevents submission when the selected annual plan has changed price', async () => {
+    const changed = { ...annual, price: { amount: 2900, currency: 'DZD' } };
+    mocks.get.mockImplementation(async path => ({ data: path === '/public/config' ? {payments:{enabled:true}} : [changed] }));
+    render(<MemoryRouter initialEntries={[entry]}><Checkout /></MemoryRouter>);
+    expect((await screen.findByRole('alert')).textContent).toContain('unavailable');
+    expect(screen.queryByLabelText('Billing email')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
   it('collects a provider billing email for a phone-only account without changing login identity', async () => {
     mocks.get.mockImplementation(async (path) => ({ data: path === '/public/config' ? { payments: { enabled: true } } : { ...order, state: 'PENDING', invoiceId: null } }));
     render(<MemoryRouter initialEntries={['/checkout?order=order1']}><Checkout /></MemoryRouter>);

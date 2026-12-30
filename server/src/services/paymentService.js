@@ -12,11 +12,15 @@ import { assertPaymentsAvailable, amountMinor, slickpayProvider } from './slickp
 import { captureConversionContext, recordDurableConversion } from '../analytics/analyticsService.js';
 import { EVENTS } from '../analytics/events.js';
 import { metaCustomData } from '../../../shared/metaEvents.js';
+import { ANNUAL_PRICE, isAnnualTerm, matchesAnnualOffer } from '../../../shared/annualOffer.js';
 
-const properties = (order) => ({ planId: String(order.plan), value: order.amountMinor / 100, currency: order.currency, orderId: String(order._id) });
+const properties = (order) => ({
+  planId: String(order.plan), value: order.amountMinor / 100, currency: order.currency, orderId: String(order._id),
+  ...(isAnnualTerm(order.planSnapshot) ? { annual: true, environment: order.environment } : {}),
+});
 const orderContext = (order) => order.analytics ? { ...order.analytics, advertising: order.advertising ? JSON.parse(decryptSecret(order.advertising)) : null } : null;
 export function publicOrder(order) {
-  return { id: String(order._id), planId: String(order.plan), state: order.state, amount: order.amountMinor / 100,
+  return { id: String(order._id), planId: String(order.plan), offer: order.offer, state: order.state, amount: order.amountMinor / 100,
     currency: order.currency, plan: order.planSnapshot, reference: order.paymentReference || null,
     invoiceId: order.invoiceId || null, paidAt: order.paidAt, reviewCode: order.reviewCode || null,
     canPay: order.state === 'PENDING' || (order.state === 'PROCESSING' && Boolean(order.invoiceId)),
@@ -29,19 +33,26 @@ export async function ownedOrder(id, user) {
   if (!order) throw new AppError('Order not found.', 404);
   return order;
 }
-export async function createOrder(user, planId, key, req, res) {
+function checkOffer(offer, order) {
+  if (offer === 'annual' && (!isAnnualTerm(order.planSnapshot) || order.currency !== 'DZD' || order.amountMinor !== ANNUAL_PRICE * 100))
+    throw new AppError('The existing quote differs from the annual offer.', 409, undefined, 'OFFER_CHANGED');
+  return order;
+}
+export async function createOrder(user, planId, key, req, res, offer) {
   assertPaymentsAvailable();
   if (user.status !== 'ACTIVE') throw new AppError('Your Orbit account is suspended.', 403, undefined, 'USER_SUSPENDED');
   const existing = await PaymentOrder.findOne({ user: user._id, $or: [{ key }, { openKey: String(user._id) }] });
   if (existing) {
     if (String(existing.plan) !== planId) throw new AppError('You already have an unfinished order. Resume it before selecting another plan.', 409, { orderId: String(existing._id) }, 'OPEN_ORDER_EXISTS');
-    return existing;
+    return checkOffer(offer, existing);
   }
   const plan = await Plan.findOne({ _id: planId, status: 'ACTIVE', 'public.visible': true }).populate('features.feature', 'key name type');
+  if (offer === 'annual' && !matchesAnnualOffer(plan))
+    throw new AppError('The annual offer is unavailable.', 409, undefined, 'OFFER_CHANGED');
   const price = amountMinor(plan?.price?.amount);
   if (!plan || plan.price.currency !== 'DZD' || !price) throw new AppError('This plan is unavailable for online payment.', 409, undefined, 'PLAN_UNAVAILABLE');
   const context = await captureConversionContext(req, res, user);
-  const order = new PaymentOrder({ user: user._id, plan: plan._id, key, openKey: String(user._id), amountMinor: price, environment: env.SLICKPAY_ENV,
+  const order = new PaymentOrder({ user: user._id, plan: plan._id, key, offer, openKey: String(user._id), amountMinor: price, environment: env.SLICKPAY_ENV,
     quoteExpiresAt: new Date(Date.now() + 30 * 60000),
     planSnapshot: { name: plan.name, durationValue: plan.durationValue, durationUnit: plan.durationUnit,
       features: plan.features.filter((v) => v.feature).map((v) => ({ key: v.feature.key, name: v.feature.name, type: v.feature.type, enabled: v.enabled, limit: v.limit, value: v.value })) },
@@ -59,7 +70,7 @@ export async function createOrder(user, planId, key, req, res) {
     if (error.code !== 11000) throw error;
     const winner = await PaymentOrder.findOne({ openKey: String(user._id) });
     if (!winner || String(winner.plan) !== planId) throw new AppError('Another checkout is already open. Resume it from your account.', 409, winner ? { orderId: String(winner._id) } : undefined, 'OPEN_ORDER_EXISTS');
-    return winner;
+    return checkOffer(offer, winner);
   } finally { await session.endSession(); }
   return order;
 }
@@ -74,7 +85,8 @@ export async function initiatePayment(order, user, billing) {
   }
   if (order.state !== 'PENDING') throw new AppError('This order cannot be paid. Return to plans to start again.', 409);
   const plan = await Plan.findOne({ _id: order.plan, status: 'ACTIVE', 'public.visible': true });
-  if (order.quoteExpiresAt <= new Date() || !plan || plan.price.currency !== 'DZD' || amountMinor(plan.price.amount) !== order.amountMinor) {
+  if (order.quoteExpiresAt <= new Date() || !plan || plan.price.currency !== 'DZD' || amountMinor(plan.price.amount) !== order.amountMinor ||
+      (order.offer === 'annual' && !matchesAnnualOffer(plan))) {
     await PaymentOrder.updateOne({ _id: order._id, state: 'PENDING' }, { $set: { state: 'EXPIRED' }, $unset: { openKey: 1 } });
     throw new AppError('The plan or price changed. Please select your plan again.', 409, undefined, 'QUOTE_EXPIRED');
   }

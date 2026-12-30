@@ -3,10 +3,15 @@ import { useLocation } from 'react-router-dom';
 import { meta } from './meta.js';
 import { AnalyticsConsent } from './AnalyticsConsent.jsx';
 import { useTranslation } from 'react-i18next';
+import { isAnnualCheckout } from '../../../shared/annualOffer.js';
 
 export function AdvertisingConsent() {
   const { t } = useTranslation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const query = new URLSearchParams(search);
+  // Keep consent controls in the flow so they cannot cover sign-up or billing.
+  const inline = (pathname === '/checkout' && query.get('offer') === 'annual') ||
+    (['/register', '/login'].includes(pathname) && isAnnualCheckout(query.get('next')));
   const [open, setOpen] = useState(() => {
     if (meta.choice()) return false;
     try { return localStorage.getItem('orbit-privacy-prompt-seen') !== '1'; }
@@ -26,7 +31,7 @@ export function AdvertisingConsent() {
     finally { setBusy(false); }
   }
   if (!open) return null;
-  return <aside aria-label={t('notifications:advertisingPrivacy')} className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-xl rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+  return <aside aria-label={t('notifications:advertisingPrivacy')} className={`${inline ? 'mb-6' : 'fixed bottom-4 left-4 right-4 z-50 shadow-2xl'} mx-auto max-w-xl rounded-2xl border border-border bg-surface p-5`}>
     <AnalyticsConsent embedded />
     <p className="font-bold">{t('notifications:advertisingPrivacy')}</p>
     <p className="mt-2 text-sm text-muted">{t('notifications:advertisingDescription')}</p>

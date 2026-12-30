@@ -4,7 +4,7 @@ export const META_EVENTS = Object.freeze({
   checkout_started: 'InitiateCheckout',
   payment_confirmed: 'Purchase',
 });
-export const advertisingPath = (path) => ['/', '/pricing', '/features', '/about', '/register', '/checkout'].includes(path) ? path : null;
+export const advertisingPath = (path) => ['/', '/lp/annual', '/pricing', '/features', '/about', '/register', '/checkout'].includes(path) ? path : null;
 export function metaCustomData(properties = {}) {
   if (!properties.planId) return {};
   return { content_type: 'product', content_ids: [String(properties.planId)],

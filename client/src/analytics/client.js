@@ -51,6 +51,9 @@ async function flush(beacon = false) {
 }
 
 export const analytics = {
+  // Start delivery before leaving a static campaign page. Some in-app browsers
+  // freeze the document before visibilitychange or pagehide fires.
+  flushForNavigation() { return flush(true); },
   async start() {
     if (!enabled() || timer) return;
     await bootstrap(!initialPath.startsWith('/admin'));

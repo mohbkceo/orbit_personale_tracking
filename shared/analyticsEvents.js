@@ -1,5 +1,7 @@
 export const EVENTS = Object.freeze({
   PAGE_VIEWED: 'page_viewed',
+  ANNUAL_CTA_CLICKED: 'annual_cta_clicked',
+  ANNUAL_CHECKOUT_VIEWED: 'annual_checkout_viewed',
   HOMEPAGE_CTA_CLICKED: 'homepage_cta_clicked',
   HOMEPAGE_DEMO_INTERACTION: 'homepage_demo_interaction',
   HOMEPAGE_FAQ_OPENED: 'homepage_faq_opened',
@@ -19,6 +21,8 @@ export const EVENTS = Object.freeze({
 });
 export const WEB_EVENT_NAMES = Object.freeze([
   EVENTS.PAGE_VIEWED,
+  EVENTS.ANNUAL_CTA_CLICKED,
+  EVENTS.ANNUAL_CHECKOUT_VIEWED,
   EVENTS.SIGNUP_STARTED,
   EVENTS.HOMEPAGE_CTA_CLICKED,
   EVENTS.HOMEPAGE_DEMO_INTERACTION,

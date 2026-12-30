@@ -6,6 +6,7 @@ import { useAuth } from '../context/useAuth.js';
 import { PhoneField } from '../components/PhoneField.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { loginDestination } from '../utils/navigation.js';
+import { isAnnualCheckout } from '../../../shared/annualOffer.js';
 import { analytics } from '../analytics/client.js';
 import { EVENTS } from '../analytics/events.js';
 import { LanguageSelector } from '../i18n/LanguageSelector.jsx';
@@ -24,6 +25,8 @@ export default function Register() {
   const [error, setError] = useState('');
   const registering = useRef(false);
   const next = loginDestination(params.get('next'), access?.eligible);
+  const annual = isAnnualCheckout(next);
+  const afterSignup = annual ? next : '/onboarding?auto=1';
   const arabic = i18n.resolvedLanguage?.startsWith('ar') || i18n.language?.startsWith('ar');
   const toggleLabel = showPassword
     ? t('auth:hidePassword', { defaultValue: arabic ? 'إخفاء كلمة المرور' : 'Hide password' })
@@ -45,13 +48,13 @@ export default function Register() {
       await registerDirect({ ...form, fullName: form.fullName.trim(), phone: form.phone.trim() });
       try {
         sessionStorage.removeItem('orbit:registration-next');
-        if (params.get('next') && next !== '/panel' && next !== '/access') {
+        if (!annual && params.get('next') && next !== '/panel' && next !== '/access') {
           sessionStorage.setItem('orbit:registration-next', next);
         }
       } catch {
         /* Browser storage is optional. */
       }
-      navigate('/onboarding?auto=1', { replace: true });
+      navigate(afterSignup, { replace: true });
     } catch (failure) {
       registering.current = false;
       setError(
@@ -68,7 +71,7 @@ export default function Register() {
   }
 
   if (loading) return <Spinner />;
-  if (user) return <Navigate to={registering.current ? '/onboarding?auto=1' : next} replace />;
+  if (user) return <Navigate to={registering.current ? afterSignup : next} replace />;
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#f4f5f6] px-4 py-8 text-text sm:py-12">
@@ -89,6 +92,7 @@ export default function Register() {
           <h1 className="font-display text-2xl font-bold tracking-tight">
             {t('auth:createAccount')}
           </h1>
+          {annual && <p className="mt-2 text-sm text-muted">{t('checkout:annual.signup')}</p>}
         </div>
 
         <form onSubmit={submit} aria-busy={busy} className="space-y-4">

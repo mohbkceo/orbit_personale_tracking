@@ -4,6 +4,7 @@ const schema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   plan: { type: mongoose.Schema.Types.ObjectId, ref: 'Plan', required: true },
   key: { type: String, required: true },
+  offer: { type: String, enum: ['annual'] },
   openKey: String,
   state: { type: String, enum: ['PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED'], default: 'PENDING' },
   amountMinor: { type: Number, required: true }, currency: { type: String, enum: ['DZD'], default: 'DZD' },

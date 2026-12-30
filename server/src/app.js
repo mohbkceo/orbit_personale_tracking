@@ -160,6 +160,7 @@ app.use('/api', userAuth, accessGuard, systemRoutes);
 
 if (process.env.NODE_ENV === 'production') {
   const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+  app.get('/lp/annual', (_req, res) => res.sendFile(path.join(directory, 'lp/annual/index.html')));
   app.use(express.static(directory));
   app.get('/{*splat}', (_req, res) => res.sendFile(path.join(directory, 'index.html')));
 }

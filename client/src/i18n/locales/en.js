@@ -567,6 +567,20 @@ Object.assign(messages.notifications, { rewards: { taskCreated: 'One step cleare
 Object.assign(messages.settings, { appearanceChoices: { light: 'Light', system: 'System', dark: 'Dark', focus: 'Focus', balanced: 'Balanced', expressive: 'Expressive', comfortable: 'Comfortable', compact: 'Compact', soft: 'Soft', rounded: 'Rounded', full: 'Full', reduced: 'Reduced', focusDescription: 'A quieter workspace with restrained rewards', balancedDescription: 'The familiar Orbit experience', expressiveDescription: 'Richer feedback and progress', styleLabel: '{{name}} workspace style' }, themes: { orbit: { name: 'Orbit', description: 'Clear neutrals with Orbit orange' }, graphite: { name: 'Graphite', description: 'Quiet slate accents' }, ocean: { name: 'Ocean', description: 'Calm blue accents' }, sage: { name: 'Sage', description: 'Soft botanical accents' }, sand: { name: 'Sand', description: 'Warm brass accents' }, 'rose-quartz': { name: 'Rose Quartz', description: 'Muted rose accents' }, lavender: { name: 'Lavender', description: 'Gentle violet accents' }, peach: { name: 'Peach', description: 'Warm coral accents' } } });
 Object.assign(messages.auth, { accountAction: { verifyEmail: 'Verify new email', recoverAccount: 'Recover your Orbit account', updated: 'Your account has been updated. Sign in again on your devices.', confirmEmail: 'Confirm {{email}} as your new Orbit email.', newPassword: 'New password', updating: 'Updating…', confirm: 'Confirm account change' } });
 messages.common.back = 'Back';
+messages.checkout.annual = {
+  ask: 'Hi, how can I pay for a full year of Orbit at 2,500 DZD?',
+  contact: 'Get payment instructions on WhatsApp',
+  manual: 'Contact Orbit to arrange payment. Your subscription starts after payment is confirmed.',
+  back: 'Back to the Orbit offer',
+  signup: 'One year for 2,500 DZD. You need Telegram to message Orbit.',
+  title: 'Orbit annual subscription',
+  price: '2,500 DZD for the full year',
+  link: 'You need Telegram to message Orbit. Connect it in Settings after payment is confirmed.',
+  unavailable: 'The 2,500 DZD annual offer is unavailable. No new payment was taken.',
+  existing: 'You have a different unfinished order. Review its price before paying.',
+  connect: 'Connect Telegram',
+  pay: 'Continue to payment — 2,500 DZD',
+};
 export default messages;
 Object.assign(messages.debts.ui, { remaining: 'Remaining' });
 Object.assign(messages.common.ui, { iconifyIcon: 'Iconify icon' });

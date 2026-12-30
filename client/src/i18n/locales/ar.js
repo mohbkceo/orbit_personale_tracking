@@ -564,6 +564,20 @@ Object.assign(messages.notifications, { rewards: { taskCreated: 'خطوة أوض
 Object.assign(messages.settings, { appearanceChoices: { light: 'فاتح', system: 'حسب النظام', dark: 'داكن', focus: 'تركيز', balanced: 'متوازن', expressive: 'معبر', comfortable: 'مريح', compact: 'مضغوط', soft: 'ناعمة', rounded: 'مستديرة', full: 'كاملة', reduced: 'مخففة', focusDescription: 'مساحة هادئة مع تنبيهات أقل', balancedDescription: 'تجربة أوربت المعتادة', expressiveDescription: 'تفاعل أغنى وتقدم أوضح', styleLabel: 'نمط مساحة العمل: {{name}}' }, themes: { orbit: { name: 'أوربت', description: 'ألوان محايدة واضحة مع البرتقالي' }, graphite: { name: 'جرافيت', description: 'لمسات رمادية هادئة' }, ocean: { name: 'محيط', description: 'درجات زرقاء هادئة' }, sage: { name: 'مريمية', description: 'لمسات نباتية ناعمة' }, sand: { name: 'رمال', description: 'لمسات نحاسية دافئة' }, 'rose-quartz': { name: 'كوارتز وردي', description: 'درجات وردية هادئة' }, lavender: { name: 'لافندر', description: 'درجات بنفسجية لطيفة' }, peach: { name: 'خوخ', description: 'درجات مرجانية دافئة' } } });
 Object.assign(messages.auth, { accountAction: { verifyEmail: 'تأكيد البريد الإلكتروني الجديد', recoverAccount: 'استعادة حساب أوربت', updated: 'تم تحديث حسابك. سجّل الدخول مجددًا على أجهزتك.', confirmEmail: 'أكد أن {{email}} هو بريدك الإلكتروني الجديد في أوربت.', newPassword: 'كلمة المرور الجديدة', updating: 'جارٍ التحديث…', confirm: 'تأكيد تغيير الحساب' } });
 messages.common.back = 'رجوع';
+messages.checkout.annual = {
+  ask: 'سلام، حاب نشترك في Orbit لعام كامل بـ 2,500 دج. كيفاش نخلّص؟',
+  contact: 'اطلب تفاصيل الدفع عبر واتساب',
+  manual: 'تواصل مع فريق Orbit باش تكمّل الدفع. يتفعّل اشتراكك بعد تأكيد الدفع.',
+  back: 'الرجوع لعرض Orbit',
+  signup: 'اشتراك عام كامل بـ 2,500 دج. لازمك تليغرام باش تبعث مساجات لـ Orbit.',
+  title: 'Orbit — اشتراك سنوي',
+  price: '2,500 دج للعام كامل',
+  link: 'لازمك تليغرام باش تبعث مساجات لـ Orbit. تربطو من الإعدادات بعد تأكيد الدفع.',
+  unavailable: 'العرض السنوي بـ 2,500 دج ما راهوش متاح حاليًا. ما تمّ حتى دفع جديد.',
+  existing: 'عندك طلب آخر ما كمّلتوش. راجع السعر قبل ما تخلّصو.',
+  connect: 'اربط تليغرام',
+  pay: 'كمّل للدفع — 2,500 دج',
+};
 export default messages;
 Object.assign(messages.debts.ui, { remaining: 'المتبقي' });
 Object.assign(messages.common.ui, { iconifyIcon: 'أيقونة Iconify' });
