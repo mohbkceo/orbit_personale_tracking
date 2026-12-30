@@ -1,217 +1,354 @@
 import React from 'react';
 import {
   ArrowLeft,
-  Check,
-  CheckCheck,
-  ChevronLeft,
-  Mic,
-  Paperclip,
-  Smile,
-  Wifi,
-  Signal,
-  BatteryFull,
+  BellRing,
+  MapPin,
+  Layers,
   RotateCcw,
+  Pause,
+  Play,
+  Send,
+  Wallet,
+  Target,
 } from 'lucide-react';
+import { ANNUAL_PRICE } from '../../../shared/annualOffer.js';
 
-function Mark({ size = 36 }) {
-  return <img src="/src/marketing/assets/orbit-mark.webp" alt="" width={size} height={size} />;
-}
+const shippingEstimate = 0;
 
-function Telegram() {
-  return (
-    <svg className="telegram" aria-hidden="true" viewBox="0 0 32 32">
-      <circle cx="16" cy="16" r="16" fill="#209fdf" />
-      <path
-        fill="white"
-        d="M6.7 15.6 24 8.8q1.8-.6 1.4 1.7l-2.7 13q-.3 1.6-2 .7l-6-4.3q-1-.8.1-1.8l6.2-6q.5-.6-.3-.2l-8.8 5.7q-.8.6-1.9.2l-3.4-1q-1.6-.6.1-1.2"
-      />
-    </svg>
-  );
-}
-
-function Time({ sent, children }) {
-  return (
-    <time dir="ltr">
-      {children}
-      {sent && <CheckCheck aria-hidden="true" />}
-    </time>
-  );
-}
-
-function ChatHeader() {
-  return (
-    <div className="chat-head" dir="ltr">
-      <ChevronLeft aria-hidden="true" />
-      <span>
-        <b>Orbit</b>
-        <small>تليغرام</small>
-      </span>
-      <Mark />
-    </div>
-  );
-}
-
-function Request() {
+function Money({ amount = ANNUAL_PRICE }) {
   return (
     <>
-      ذكرني غدوة على <bdi>09:00</bdi> نعيّط لكريم
+      <bdi dir="ltr">{amount.toLocaleString('en-US')}</bdi> دج
     </>
   );
 }
 
-function Device() {
+function Offer({ placement }) {
   return (
-    <div className="visual" aria-hidden="true">
-      <div className="device">
+    <>
+      <div className="price">
+        <strong>
+          <Money />
+        </strong>{' '}
+        / العام
+      </div>
+      <a className="cta" href="#checkout" data-buy={placement}>
+        اشترك الآن <ArrowLeft />
+      </a>
+    </>
+  );
+}
+
+function Device({ children, hero = false }) {
+  return (
+    <div className="device" aria-hidden="true">
+      <img
+        className="hand"
+        src="/annual/phone-640.webp"
+        width="1055"
+        height="1491"
+        srcSet="/annual/phone-360.webp 360w, /annual/phone-640.webp 640w, /annual/phone-960.webp 960w"
+        sizes="(max-width: 760px) 75vw, (max-width: 1200px) 38vw, 450px"
+        fetchPriority={hero ? 'high' : 'auto'}
+        loading={hero ? 'eager' : 'lazy'}
+        alt=""
+      />
+      <div className="screen">{children}</div>
+    </div>
+  );
+}
+
+function Dashboard() {
+  return (
+    <div className="art dashboard" aria-hidden="true">
+      <Device hero>
         <img
-          className="hand"
-          src="/annual/phone-640.webp"
-          width="640"
-          height="960"
-          srcSet="/annual/phone-360.webp 360w, /annual/phone-640.webp 640w, /annual/phone-960.webp 960w"
-          sizes="(max-width: 760px) 65vw, (max-width: 1100px) 34vw, 460px"
+          className="shot"
+          src="/annual/overview-390.webp"
+          width="390"
+          height="844"
+          srcSet="/annual/overview-390.webp 390w, /annual/overview-720.webp 720w"
+          sizes="(max-width: 760px) 43vw, 258px"
           fetchPriority="high"
           alt=""
         />
-        <div className="screen">
-          <div className="status" dir="ltr">
-            <b>9:00</b>
-            <i />
-            <span>
-              <Signal />
-              <Wifi />
-              <BatteryFull />
-            </span>
-          </div>
-          <ChatHeader />
-          <div className="thread">
-            <small className="day">البارح</small>
-            <div className="bubble sent">
-              <Request />
-              <Time sent>20:15</Time>
-            </div>
-            <div className="bubble">
-              ✓ تمت جدولة التذكير
-              <br />
-              <b>نعيّط لكريم</b>
-              <br />
-              السبت، 6 جوان 09:00 <Time>20:15</Time>
-            </div>
-            <small className="day">اليوم</small>
-            <div className="bubble">
-              🔔 نعيّط لكريم<Time>09:00</Time>
-            </div>
-            <div className="mini-actions">
-              <span>✓ تم</span>
-              <span>⏰ لاحقًا</span>
-            </div>
-          </div>
-          <div className="composer" dir="ltr">
-            <Paperclip />
-            <span>
-              مساج <Smile />
-            </span>
-            <Mic />
-          </div>
-        </div>
-      </div>
-      <div className="float outgoing">
-        <Request />
-        <Time sent>20:15</Time>
-      </div>
-      <div className="float reminder">
-        <div className="avatar">
-          <Mark size={42} />
-          <Telegram />
-        </div>
-        <div>
-          <b dir="ltr">Orbit</b>
-          <strong>🔔 نعيّط لكريم</strong>
-        </div>
-        <Time>09:00</Time>
-      </div>
-    </div>
-  );
-}
-
-function Conversation() {
-  return (
-    <div className="chat" role="group" aria-label="مثال على محادثة في تليغرام">
-      <ChatHeader />
-      <div className="thread">
-        <small className="day">البارح</small>
-        <div className="bubble sent">
-          <Request />
-          <Time sent>20:15</Time>
-        </div>
-        <div className="bubble">
-          ✓ تمت جدولة التذكير
-          <br />
-          <b>نعيّط لكريم</b>
-          <br />
-          السبت، 6 جوان <bdi>09:00</bdi>
-          <Time>20:15</Time>
-        </div>
-        <small className="day">اليوم</small>
-        <div className="bubble alert">
-          <b>🔔 نعيّط لكريم</b>
-          <Time>09:00</Time>
-          <div className="actions">
-            <button type="button" data-demo="done">
-              ✓ تم
-            </button>
-            <button type="button" data-demo="later">
-              ⏰ لاحقًا
-            </button>
-          </div>
-          <div className="actions" id="delay" hidden>
-            <button type="button" data-demo="30">
-              30 دقيقة
-            </button>
-            <button type="button" data-demo="120">
-              ساعتان
-            </button>
-          </div>
-          <div className="actions" id="result" hidden>
-            <span role="status" />
-            <button type="button" aria-label="عاود المثال" data-demo="reset">
-              <RotateCcw size={18} />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Price() {
-  return (
-    <div className="price">
-      <strong>
-        <bdi dir="ltr">2,500</bdi> دج
-      </strong>{' '}
-      / العام
-    </div>
-  );
-}
-
-function Purchase({ placement }) {
-  return (
-    <div className="purchase">
-      <button type="button" className="cta" data-buy={placement}>
-        <span>
-          {placement === 'final' ? (
-            <>
-              كمّل للدفع — <bdi dir="ltr">2,500</bdi> دج
-            </>
-          ) : (
-            'اشترك الآن'
-          )}
+      </Device>
+      <div className="float goal">
+        <span className="tile">
+          <Target />
         </span>
-        <ArrowLeft aria-hidden="true" />
-      </button>
-      <span className="notice" role="status" />
+        <div>
+          تقدّم أهدافك<b dir="ltr">57%</b>
+          <i />
+        </div>
+      </div>
+      <div className="float spend">
+        <span className="tile">
+          <Wallet />
+        </span>
+        <div>
+          مصاريفك
+          <b>
+            <bdi>151,650</bdi> دج
+          </b>
+        </div>
+      </div>
+      <div className="float stats">
+        إحصائياتك
+        <svg viewBox="0 0 104 38" fill="none">
+          <path stroke="#dbd6f7" strokeDasharray="2 3" d="M1 9H103M1 24H103M1 37H103" />
+          <path
+            d="M1 32Q9 33 17 23T34 21T51 17T69 14T86 10L98 4"
+            stroke="#7154d7"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <circle cx="98" cy="4" r="4" fill="#7154d7" />
+        </svg>
+      </div>
     </div>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="hero">
+      <div className="brand" dir="ltr">
+        <img src="/src/marketing/assets/orbit-mark.webp" alt="" width="46" height="46" />
+        Orbit
+      </div>
+      <div className="layout">
+        <div className="intro">
+          <h1>
+            حياتك أسهل
+            <br />
+            مع منظم ومساعد
+            <br />
+            <em>شخصي خصيصا لك.</em>
+          </h1>
+          <p>
+            مع <bdi>Orbit</bdi>، بلا بزاف تطبيقات. <strong>ميساج في تليغرام يكفي</strong> باش تسجّل
+            مهامك وتتذكّرها في وقتها.
+          </p>
+        </div>
+        <Dashboard />
+        <div className="offer">
+          <Offer placement="hero" />
+          <small>اشتراك لمدة 12 شهر</small>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Each layer uses only the relevant portion of the supplied iOS screenshot.
+function Layer({ name, width, height }) {
+  return (
+    <img
+      className={name}
+      data-src={'/annual/' + name + '.webp'}
+      alt=""
+      width={width}
+      height={height}
+      loading="lazy"
+    />
+  );
+}
+
+function Telegram() {
+  return (
+    <section className="story telegram">
+      <div className="layout">
+        <div className="copy">
+          <span className="badge">
+            <Send />
+            تليغرام
+          </span>
+          <h2>
+            من ميساج
+            <br />
+            <em>لمهمّة في Orbit.</em>
+          </h2>
+          <p>
+            تليغرام تطبيق للمراسلة كيما واتساب. تربطو بـ <bdi>Orbit</bdi> مرّة وحدة، وتبعثلو واش
+            عندك تدير. تلقى المهمّة تسجّلت وحدها.
+          </p>
+          <button type="button" id="motion">
+            <Pause />
+            <Play />
+            <RotateCcw />
+            <span>إيقاف مؤقّت</span>
+          </button>
+        </div>
+        <div className="art timeline" data-state="idle">
+          <Device>
+            <div className="chat">
+              <Layer name="header" width={630} height={164} />
+              <Layer name="actions" width={630} height={276} />
+              <Layer name="compose" width={630} height={696} />
+              <i className="tap" />
+            </div>
+            <div className="task-app">
+              <Layer name="tasks" width={655} height={1005} />
+              <Layer name="toolbar" width={655} height={272} />
+            </div>
+          </Device>
+          <div className="transition" aria-hidden="true">
+            <Layer name="sent" width={540} height={128} />
+            <Layer name="reply" width={484} height={256} />
+            <Layer name="reactions" width={577} height={74} />
+            <span className="heart">❤️</span>
+            <div className="row">
+              <i />
+              دراسة وتحليل بودكاست محمد ابو هدهود
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const eventViews = [
+  ['following', 'فعاليات نتابعها', BellRing],
+  ['wilayas', 'كل الولايات', MapPin],
+  ['categories', 'كل المجالات', Layers],
+];
+
+function Events() {
+  return (
+    <section className="story events">
+      <div className="layout">
+        <div className="copy">
+          <h2>
+            في كل ولاية،
+            <br />
+            <em>وفي كل مجال.</em>
+          </h2>
+          <p>
+            ستُذكّرك منصة <bdi>Orbit</bdi> بالفعاليات التي تتابعها في ولايتك؛ وهي وسيلة رائعة
+            لمواصلة نموك وتطوير ذاتك! 😉
+          </p>
+          <div className="switch" role="group" aria-label="شاشات الفعاليات">
+            {eventViews.map(([id, label, Icon], index) => (
+              <button type="button" key={id} data-event={id} aria-pressed={index === 0}>
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="art">
+          <Device>
+            {eventViews.map(([id], index) => (
+              <img
+                className="shot"
+                key={id}
+                data-view={id}
+                data-active={index === 0}
+                data-src={'/annual/' + id + '.webp'}
+                loading="lazy"
+                width="640"
+                height="1385"
+                alt=""
+              />
+            ))}
+          </Device>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Order() {
+  return (
+    <section className="closing" id="checkout" tabIndex="-1">
+      <h2>
+        ابدأ تنظّم نهارك <em>من اليوم.</em>
+      </h2>
+      <form className="bill" method="post">
+        <div className="fields">
+          <label>
+            الاسم واللقب
+            <input id="fullName" dir="auto" autoComplete="name" maxLength="100" required />
+          </label>
+          <label>
+            رقم الهاتف
+            <input
+              id="phone"
+              dir="ltr"
+              type="tel"
+              autoComplete="tel"
+              placeholder="0550 12 34 56"
+              required
+              maxLength="24"
+            />
+          </label>
+          <div className="location">
+            <label>
+              الولاية
+              <select id="wilaya" autoComplete="address-level1" required>
+                <option value="">اختر الولاية</option>
+              </select>
+            </label>
+            <label>
+              البلدية
+              <select id="commune" autoComplete="address-level2" required disabled>
+                <option value="">اختر البلدية</option>
+              </select>
+            </label>
+          </div>
+          <button id="retry" type="button" hidden>
+            ما تحمّلتش القائمة. عاود جرّب
+          </button>
+        </div>
+        <div className="summary">
+          <h3>
+            <bdi>Orbit</bdi> — اشتراك سنوي
+          </h3>
+          <dl>
+            <div>
+              <dt>12 شهر</dt>
+              <dd>
+                <Money />
+              </dd>
+            </div>
+            <div>
+              <dt>التوصيل (تقديري)</dt>
+              <dd>
+                <Money amount={shippingEstimate} />
+              </dd>
+            </div>
+            <div>
+              <dt>المجموع مع التوصيل</dt>
+              <dd>
+                <Money amount={ANNUAL_PRICE + shippingEstimate} />
+              </dd>
+            </div>
+          </dl>
+          <button className="cta" data-buy="final" type="submit" disabled>
+            كمّل للاشتراك <ArrowLeft />
+          </button>
+          <small id="provider">سيتواصل معك الفريق بعد إتمام الطلب.</small>
+          <p role="alert" id="notice" />
+        </div>
+      </form>
+      <footer>
+        <details>
+          <summary>شروط الاشتراك</summary>الدفع لعام كامل. إذا عندك اشتراك، العام يزيد من نهار يوفى
+          اشتراكك الحالي.
+        </details>
+        <details>
+          <summary>الخصوصية</summary>تستعمل Orbit معلوماتك باش تكمّل التسجيل والاشتراك.
+          <label hidden>
+            <input id="measurement" type="checkbox" /> نسمح لـ Orbit تقيس الزيارات والاشتراكات
+          </label>
+        </details>
+        <a id="support" hidden>
+          الدعم
+        </a>
+      </footer>
+    </section>
   );
 }
 
@@ -219,96 +356,19 @@ export default function Annual() {
   return (
     <React.Fragment>
       <main>
-        <section className="hero">
-          <div className="brand" dir="ltr">
-            <Mark size={46} />
-            Orbit
-          </div>
-          <div className="intro">
-            <h1>
-              نظّم نهارك كامل
-              <br />
-              <span>بمساج واحد.</span>
-            </h1>
-            <p>
-              مع <bdi>Orbit</bdi>، ما تحتاجش تتنقّل بين بزاف تطبيقات. تبعث واش عندك تدير في{' '}
-              <span className="messenger">
-                <Telegram /> تليغرام،
-              </span>{' '}
-              وهو يسجّلك مهامك ويفكّرك في وقتها.
-            </p>
-          </div>
-          <Device />
-          <div className="offer">
-            <Price />
-            <Purchase placement="hero" />
-            <small>اشتراك لمدة 12 شهر</small>
-          </div>
+        <Hero />
+        <Telegram />
+        <Events />
+        <section className="statement">
+          <h2>
+            استمتع بحياة أكثر تنظيمًا وأسهل
+            <br /> مع المساعد الذكي <em>Orbit.</em>
+          </h2>
         </section>
-        <section className="how">
-          <div className="explain">
-            <h2>
-              كيفاش يخدم <bdi>Orbit</bdi>؟
-            </h2>
-            <p>
-              تليغرام تطبيق للمراسلة، كيما واتساب. تربط حسابك بـ <bdi>Orbit</bdi> مرة وحدة، ومن
-              بعدها تبعثلو مساج كيما تهدر مع صاحبك.
-            </p>
-          </div>
-          <Conversation />
-          <ul>
-            <li>
-              <Check />
-              تعرف واش عندك تدير اليوم.
-            </li>
-            <li>
-              <Check />
-              تتفكّر مهامك في وقتها.
-            </li>
-            <li>
-              <Check />
-              تتابع واش كمّلت من نفس المحادثة.
-            </li>
-          </ul>
-        </section>
-        <section className="closing">
-          <h2>ابدأ تنظّم نهارك من اليوم.</h2>
-          <div className="bill">
-            <h3>
-              <bdi>Orbit</bdi> — اشتراك سنوي
-            </h3>
-            <strong>
-              <bdi dir="ltr">2,500</bdi> دج
-            </strong>
-            <p>تخلّص العام كامل دفعة وحدة، حوالي 7 دج في اليوم.</p>
-            <p>
-              لازمك تليغرام. كي يتأكّد الدفع، يتفعّل اشتراكك وتربط تليغرام من إعدادات{' '}
-              <bdi>Orbit</bdi>.
-            </p>
-            <Purchase placement="final" />
-            <small id="provider"></small>
-          </div>
-          <footer>
-            <details>
-              <summary>شروط الاشتراك</summary>الدفع لعام كامل. إذا عندك اشتراك، العام يزيد من نهار
-              يوفى اشتراكك الحالي.
-            </details>
-            <details>
-              <summary>الخصوصية</summary>تستعمل Orbit معلومات الحساب باش تفعّل الاشتراك وتربط
-              تليغرام.
-              <label hidden>
-                <input id="measurement" type="checkbox" /> نسمح لـ Orbit تقيس الزيارات والاشتراكات
-              </label>
-            </details>
-            <a id="support" hidden>
-              الدعم
-            </a>
-          </footer>
-        </section>
+        <Order />
       </main>
       <aside className="sticky" hidden>
-        <Price />
-        <Purchase placement="sticky" />
+        <Offer placement="sticky" />
       </aside>
       <noscript>فعّل JavaScript باش تقدر تشترك.</noscript>
     </React.Fragment>

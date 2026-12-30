@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Eye, EyeOff, Lock, UserRound } from 'lucide-react';
 import { useAuth } from '../context/useAuth.js';
+import { readAnnualDraft } from '../utils/annualDraft.js';
 import { PhoneField } from '../components/PhoneField.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { loginDestination } from '../utils/navigation.js';
@@ -19,13 +20,16 @@ export default function Register() {
   const { loading, user, access, registerDirect } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ fullName: '', phone: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const registering = useRef(false);
   const next = loginDestination(params.get('next'), access?.eligible);
   const annual = isAnnualCheckout(next);
+  const [form, setForm] = useState(() => {
+    const draft = annual && readAnnualDraft(new URLSearchParams(next.split('?')[1]).get('plan'));
+    return { fullName: draft?.fullName || '', phone: draft?.phone || '', password: '' };
+  });
   const afterSignup = annual ? next : '/onboarding?auto=1';
   const arabic = i18n.resolvedLanguage?.startsWith('ar') || i18n.language?.startsWith('ar');
   const toggleLabel = showPassword

@@ -6,6 +6,7 @@ import { useAuth } from '../context/useAuth.js';
 import { Spinner } from '../components/ui.jsx';
 import { meta } from '../analytics/meta.js';
 import { analytics } from '../analytics/client.js';
+import { readAnnualDraft } from '../utils/annualDraft.js';
 import { whatsappUrl } from '../marketing/whatsapp.js';
 import { displayValue, formatMoney } from '../utils/format.js';
 import { planDuration, planFeature, planName } from '../utils/planDisplay.js';
@@ -40,9 +41,10 @@ export default function Checkout() {
   useEffect(() => {
     if (!annual || !user || filledFor.current === user.id) return;
     filledFor.current = user.id;
-    const [firstname, ...last] = (user.fullName || '').trim().split(/\s+/);
-    setBilling({ firstname, lastname: last.join(' '), phone: user.phone || '', address: '' });
-  }, [annual, user]);
+    const draft = annualIntent && planId ? readAnnualDraft(planId, true) : undefined;
+    const [firstname, ...last] = (draft?.fullName || user.fullName || '').trim().split(/\s+/);
+    setBilling({ firstname, lastname: last.join(' '), phone: draft?.phone || user.phone || '', address: draft?.address || '' });
+  }, [annual, annualIntent, planId, user]);
   const inFlight = useRef(false); const key = useRef(crypto.randomUUID());
   const confirmedOrder = useRef(null);
   useEffect(() => {
