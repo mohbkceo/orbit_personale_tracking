@@ -2,6 +2,8 @@ import React from 'react';
 import {
   ArrowLeft,
   BellRing,
+  House,
+  Store,
   MapPin,
   Layers,
   RotateCcw,
@@ -300,32 +302,26 @@ function Order() {
               <select id="wilaya" required aria-describedby="wilaya-error" />
               <small id="wilaya-error" role="alert" />
             </label>
-            <label>
-              طريقة التوصيل
-              <select id="method" required disabled aria-describedby="method-error" />
+            <fieldset id="delivery-method" aria-describedby="method-error">
+              <legend>طريقة التوصيل</legend>
+              <div className="delivery-options">
+                <label>
+                  <input type="radio" name="deliveryMethod" value="home" required disabled />
+                  <House aria-hidden="true" />
+                  للمنزل
+                </label>
+                <label>
+                  <input type="radio" name="deliveryMethod" value="desk" required disabled />
+                  <Store aria-hidden="true" />
+                  للمكتب
+                </label>
+              </div>
               <small id="method-error" role="alert" />
-            </label>
+            </fieldset>
             <label>
               البلدية
               <select id="commune" required disabled aria-describedby="commune-error" />
               <small id="commune-error" role="alert" />
-            </label>
-            <label hidden>
-              مكتب الاستلام (اختياري)
-              <select id="desk" disabled aria-describedby="desk-error" />
-              <small id="desk-error" role="alert" />
-            </label>
-            <label hidden>
-              <span id="address-label">العنوان</span>
-              <input
-                id="address"
-                dir="auto"
-                autoComplete="street-address"
-                maxLength="300"
-                aria-describedby="address-error"
-                disabled
-              />
-              <small id="address-error" role="alert" />
             </label>
           </fieldset>
         </div>

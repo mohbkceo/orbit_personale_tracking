@@ -3,20 +3,17 @@ import { configureTracking, marketingDetails, report } from './attribution.js';
 const form = document.querySelector('.bill');
 const delivery = document.querySelector('#delivery');
 const wilaya = document.querySelector('#wilaya');
-const method = document.querySelector('#method');
+const methodGroup = document.querySelector('#delivery-method');
+const methods = methodGroup.querySelectorAll('input[type="radio"]');
+const selectedMethod = () => methodGroup.querySelector('input:checked')?.value;
 const commune = document.querySelector('#commune');
-const address = document.querySelector('#address');
-const desk = document.querySelector('#desk');
 let shipping = { enabled: false };
 let wilayas = [];
 let destinationRequest = 0;
-let officeRequest = 0;
 const fields = {
   'shipping.wilayaCode': wilaya,
-  'shipping.method': method,
+  'shipping.method': methodGroup,
   'shipping.commune': commune,
-  'shipping.address': address,
-  'shipping.deskId': desk,
   'customer.name': document.querySelector('#fullName'),
   'customer.phone': document.querySelector('#phone'),
 };
@@ -102,60 +99,30 @@ function options(select, prompt, entries = []) {
   clearError(select);
 }
 
-function resetDesk() {
-  ++officeRequest;
-  options(desk, 'اختار المكتب');
-  desk.parentElement.hidden = true;
-}
-
-async function chooseCommune() {
-  resetDesk();
-  updateButton();
-  if (!shipping.pickupOffices || method.value !== 'desk' || !commune.value) return;
-  const current = officeRequest;
-  try {
-    const { desks } = await request(
-      `shipping/desks/${wilaya.value}?commune=${encodeURIComponent(commune.value)}`,
-    );
-    if (current !== officeRequest || !desks.length) return;
-    options(
-      desk,
-      'اختار المكتب',
-      desks.map((d) => [[d.name, d.district].filter(Boolean).join(' — '), d.id]),
-    );
-    desk.parentElement.hidden = false;
-  } catch {
-    // The team can confirm the pickup office by phone if the courier is offline.
-  }
-}
-
 function chooseWilaya() {
   const row = wilayas.find((w) => w.code === wilaya.value);
-  const names = { home: 'للمنزل', desk: 'لمكتب التوصيل' };
-  options(
-    method,
-    'اختار طريقة التوصيل',
-    row?.methods.map((m) => [names[m], m]),
-  );
-  if (row) method.value = row.methods[0];
-  address.value = '';
-  clearError(address);
+  for (const radio of methods) {
+    radio.disabled = !row?.methods.includes(radio.value);
+    radio.parentElement.hidden = Boolean(row && radio.disabled);
+    radio.checked = row?.methods[0] === radio.value;
+  }
   void chooseMethod();
 }
 
 async function chooseMethod() {
   const current = ++destinationRequest;
-  resetDesk();
+  const method = selectedMethod();
+  clearError(methodGroup);
   options(commune, 'اختار البلدية');
   displayQuote(null);
   notice.textContent = available ? '' : unavailable;
   retry.hidden = available;
-  if (!wilaya.value || !method.value) return;
-  const destination = { wilayaCode: wilaya.value, method: method.value };
+  if (!wilaya.value || !method) return;
+  const destination = { wilayaCode: wilaya.value, method };
   options(commune, 'جاري تحميل البلديات…');
   try {
     const [{ communes }, value] = await Promise.all([
-      request(`shipping/wilayas/${wilaya.value}/communes?method=${method.value}`),
+      request(`shipping/wilayas/${wilaya.value}/communes?method=${method}`),
       request('checkout/quote', { shipping: destination }),
     ]);
     if (current !== destinationRequest) return;
@@ -179,7 +146,6 @@ async function chooseMethod() {
 
 async function load() {
   ++destinationRequest;
-  resetDesk();
   retry.hidden = true;
   notice.textContent = '';
   available = false;
@@ -192,14 +158,13 @@ async function load() {
     displayPrice(config.price);
     document.querySelector('#shipping-row').hidden = !shipping.enabled;
     if (shipping.enabled) {
+      if (config.fields?.some((f) => f.path === 'shipping.address' && f.required)) {
+        notice.textContent = unavailable;
+        retry.hidden = false;
+        return;
+      }
       ({ wilayas } = await request('shipping/wilayas'));
       if (!wilayas.length) throw new Error('No wilayas');
-      const street = config.fields.find((f) => f.path === 'shipping.address');
-      address.parentElement.hidden = address.disabled = !street;
-      address.required = Boolean(street?.required);
-      document.querySelector('#address-label').textContent = address.required
-        ? 'العنوان'
-        : 'العنوان (اختياري)';
       options(
         wilaya,
         'اختار الولاية',
@@ -242,14 +207,12 @@ function showIssues(details) {
       'shipping.wilayaCode': 'اختار الولاية.',
       'shipping.method': 'اختار طريقة التوصيل.',
       'shipping.commune': 'اختار بلدية من الولاية المحددة.',
-      'shipping.address': 'تأكّد من العنوان.',
-      'shipping.deskId': 'تأكّد من مكتب الاستلام.',
     }[issue.path];
     const message = /[\u0600-\u06ff]/.test(issue.message) ? issue.message : fallback;
     const error = errorFor(field);
     error.textContent = (error.textContent + ' ' + message).trim();
     field.setAttribute('aria-invalid', 'true');
-    first ??= field;
+    first ??= field === methodGroup ? methodGroup.querySelector('input:enabled') : field;
   }
   if (first) first.focus();
   else notice.textContent = 'تأكّد من معلوماتك وعاود جرّب.';
@@ -265,8 +228,8 @@ export function startCheckout(track) {
   void load();
   retry.addEventListener('click', () => (available && shipping.enabled ? chooseMethod() : load()));
   wilaya.addEventListener('change', chooseWilaya);
-  method.addEventListener('change', chooseMethod);
-  commune.addEventListener('change', chooseCommune);
+  methodGroup.addEventListener('change', chooseMethod);
+  commune.addEventListener('change', updateButton);
   form.addEventListener('focusin', begin);
   for (const link of document.querySelectorAll('a[data-buy]'))
     link.addEventListener('click', begin);
@@ -288,10 +251,8 @@ export function startCheckout(track) {
       if (!commune.value) return showIssues([{ path: 'shipping.commune' }]);
       body.shipping = {
         wilayaCode: wilaya.value,
-        method: method.value,
+        method: selectedMethod(),
         commune: commune.value,
-        ...(!address.disabled && address.value.trim() && { address: address.value.trim() }),
-        ...(desk.value && { deskId: desk.value }),
       };
     }
     const fingerprint = JSON.stringify({
