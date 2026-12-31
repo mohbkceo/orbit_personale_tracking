@@ -4,7 +4,11 @@ Vite prerenders the five sections at `/lp/annual` into `client/dist/lp/annual/in
 
 ## Logix checkout
 
-The landing form asks for a name and phone. The server signs requests to Logix and offers only one unit of `annual-plan-365-days`. A quote determines the displayed DZD totals. A changed total requires another explicit confirmation. The form accepts submissions only for an active, live, 365-day subscription with ERP checkout and no shipping. The configuration cache lasts two minutes.
+The landing form asks for a name and phone. The server signs requests to Logix and offers only one unit of `annual-plan-365-days`. A quote determines the displayed DZD totals. A changed total requires another explicit confirmation. The form accepts submissions only for an active, live, 365-day subscription with ERP checkout. The configuration cache lasts two minutes.
+
+For physical cards, set **Products and shipping → Subscription delivery → Ship an activation card** on the Orbit external page in Logix. Enable delivery and select the supported methods. Keep the annual item mapped to the 365-day subscription. While in testing, check the form and run the simulation before enabling live intake. Digital-only subscriptions keep the name and phone form.
+
+For card delivery, Orbit requests wilayas and method-specific communes from Logix. The customer selects a wilaya, delivery method and commune even for free delivery. The form follows the configured address requirement and can offer an optional pickup office. Logix quotes the price for the selected wilaya and method. If Logix allows an unknown fee, the page explains that the team will confirm it by phone and sends `expected.shipping: null`. The team should verify the final amount before confirming the order.
 
 Set `LOGIX_ERP_URL`, `LOGIX_ERP_PAGE_ID` and `LOGIX_ERP_PAGE_SECRET` on the Railway production **orbit-server** service. Use private server variables exclusively. Do not add any of them to the client build. Run `node server/src/scripts/checkLogix.js` from the repository root with the server environment. This checks signed health, configuration, quote and **only** the `/test/orders` simulation. Public `GET /api/erp/health` exposes only connection and live flags on success.
 

@@ -1,7 +1,22 @@
 import { configureTracking, marketingDetails, report } from './attribution.js';
 
 const form = document.querySelector('.bill');
+const delivery = document.querySelector('#delivery');
+const wilaya = document.querySelector('#wilaya');
+const method = document.querySelector('#method');
+const commune = document.querySelector('#commune');
+const address = document.querySelector('#address');
+const desk = document.querySelector('#desk');
+let shipping = { enabled: false };
+let wilayas = [];
+let destinationRequest = 0;
+let officeRequest = 0;
 const fields = {
+  'shipping.wilayaCode': wilaya,
+  'shipping.method': method,
+  'shipping.commune': commune,
+  'shipping.address': address,
+  'shipping.deskId': desk,
   'customer.name': document.querySelector('#fullName'),
   'customer.phone': document.querySelector('#phone'),
 };
@@ -49,38 +64,168 @@ async function request(path, body, key) {
   }
 }
 
+function displayPrice(price) {
+  for (const node of document.querySelectorAll('[data-amount="items"]'))
+    node.textContent = Number.isFinite(price) ? price.toLocaleString('en-US') : '…';
+}
+
+function updateButton() {
+  submit.disabled =
+    busy || completed || !available || !quote || (shipping.enabled && !commune.value);
+}
+
 function displayQuote(value) {
-  if (
-    ![value?.items, value?.total].every((n) => Number.isFinite(n) && n > 0) ||
-    value.shipping !== 0
-  )
-    throw new Error('Invalid quote');
   quote = value;
-  for (const node of document.querySelectorAll('[data-amount]')) {
-    node.textContent = quote[node.dataset.amount].toLocaleString('en-US');
+  if (quote) displayPrice(quote.items);
+  const money = (n) => n.toLocaleString('en-US') + ' دج';
+  document.querySelector('#shipping-fee').textContent = !quote
+    ? '—'
+    : quote.shipping === null
+      ? 'نأكّدوه بالهاتف'
+      : quote.shipping === 0
+        ? 'مجاني'
+        : money(quote.shipping);
+  document.querySelector('#order-total').textContent = !quote
+    ? '—'
+    : quote.shipping === null
+      ? 'بعد تأكيد التوصيل'
+      : money(quote.total);
+  updateButton();
+}
+
+function options(select, prompt, entries = []) {
+  select.replaceChildren(
+    new Option(prompt, ''),
+    ...entries.map(([label, value]) => new Option(label, value)),
+  );
+  select.disabled = !entries.length;
+  clearError(select);
+}
+
+function resetDesk() {
+  ++officeRequest;
+  options(desk, 'اختار المكتب');
+  desk.parentElement.hidden = true;
+}
+
+async function chooseCommune() {
+  resetDesk();
+  updateButton();
+  if (!shipping.pickupOffices || method.value !== 'desk' || !commune.value) return;
+  const current = officeRequest;
+  try {
+    const { desks } = await request(
+      `shipping/desks/${wilaya.value}?commune=${encodeURIComponent(commune.value)}`,
+    );
+    if (current !== officeRequest || !desks.length) return;
+    options(
+      desk,
+      'اختار المكتب',
+      desks.map((d) => [[d.name, d.district].filter(Boolean).join(' — '), d.id]),
+    );
+    desk.parentElement.hidden = false;
+  } catch {
+    // The team can confirm the pickup office by phone if the courier is offline.
+  }
+}
+
+function chooseWilaya() {
+  const row = wilayas.find((w) => w.code === wilaya.value);
+  const names = { home: 'للمنزل', desk: 'لمكتب التوصيل' };
+  options(
+    method,
+    'اختار طريقة التوصيل',
+    row?.methods.map((m) => [names[m], m]),
+  );
+  if (row) method.value = row.methods[0];
+  address.value = '';
+  clearError(address);
+  void chooseMethod();
+}
+
+async function chooseMethod() {
+  const current = ++destinationRequest;
+  resetDesk();
+  options(commune, 'اختار البلدية');
+  displayQuote(null);
+  notice.textContent = available ? '' : unavailable;
+  retry.hidden = available;
+  if (!wilaya.value || !method.value) return;
+  const destination = { wilayaCode: wilaya.value, method: method.value };
+  options(commune, 'جاري تحميل البلديات…');
+  try {
+    const [{ communes }, value] = await Promise.all([
+      request(`shipping/wilayas/${wilaya.value}/communes?method=${method.value}`),
+      request('checkout/quote', { shipping: destination }),
+    ]);
+    if (current !== destinationRequest) return;
+    options(
+      commune,
+      'اختار البلدية',
+      communes.map((c) => [c.nameArabic || c.name, c.name]),
+    );
+    if (!communes.length) {
+      notice.textContent = 'ما كاش بلديات متاحة. بدّل طريقة التوصيل أو الولاية.';
+      return;
+    }
+    displayQuote(value);
+  } catch {
+    if (current !== destinationRequest) return;
+    options(commune, 'اختار البلدية');
+    notice.textContent = 'ما قدرناش نجيبو البلديات وسعر التوصيل. عاود جرّب.';
+    retry.hidden = false;
   }
 }
 
 async function load() {
+  ++destinationRequest;
+  resetDesk();
   retry.hidden = true;
   notice.textContent = '';
-  submit.disabled = true;
   available = false;
+  delivery.hidden = delivery.disabled = true;
+  displayQuote(null);
   try {
-    const [config, value] = await Promise.all([request('config'), request('checkout/quote', {})]);
+    const config = await request('config');
     configureTracking(config.tracking);
-    for (const field of config.fields) fields[field.path].required = field.required;
-    displayQuote(value);
-    available = config.available;
+    shipping = config.shipping ?? { enabled: false };
+    displayPrice(config.price);
+    document.querySelector('#shipping-row').hidden = !shipping.enabled;
+    if (shipping.enabled) {
+      ({ wilayas } = await request('shipping/wilayas'));
+      if (!wilayas.length) throw new Error('No wilayas');
+      const street = config.fields.find((f) => f.path === 'shipping.address');
+      address.parentElement.hidden = address.disabled = !street;
+      address.required = Boolean(street?.required);
+      document.querySelector('#address-label').textContent = address.required
+        ? 'العنوان'
+        : 'العنوان (اختياري)';
+      options(
+        wilaya,
+        'اختار الولاية',
+        wilayas.map((w) => [w.code + ' — ' + (w.nameArabic || w.name), w.code]),
+      );
+      delivery.hidden = delivery.disabled = false;
+      available = config.available;
+      chooseWilaya();
+    } else {
+      const value = await request('checkout/quote', {});
+      available = config.available;
+      displayQuote(value);
+    }
     if (!available) {
       notice.textContent = unavailable;
       retry.hidden = false;
     }
-    submit.disabled = !available;
   } catch {
-    notice.textContent = 'ما قدرناش نجيبو السعر. عاود جرّب.';
+    notice.textContent = 'ما قدرناش نجيبو معلومات الطلب. عاود جرّب.';
     retry.hidden = false;
   }
+}
+
+function clearError(field) {
+  field.removeAttribute('aria-invalid');
+  errorFor(field).textContent = '';
 }
 
 function errorFor(field) {
@@ -91,7 +236,15 @@ function showIssues(details) {
   for (const issue of details || []) {
     const field = fields[issue.path];
     if (!field) continue;
-    const fallback = issue.path === 'customer.phone' ? 'تأكّد من رقم هاتفك.' : 'دخل اسمك ولقبك.';
+    const fallback = {
+      'customer.name': 'دخل اسمك ولقبك.',
+      'customer.phone': 'تأكّد من رقم هاتفك.',
+      'shipping.wilayaCode': 'اختار الولاية.',
+      'shipping.method': 'اختار طريقة التوصيل.',
+      'shipping.commune': 'اختار بلدية من الولاية المحددة.',
+      'shipping.address': 'تأكّد من العنوان.',
+      'shipping.deskId': 'تأكّد من مكتب الاستلام.',
+    }[issue.path];
     const message = /[\u0600-\u06ff]/.test(issue.message) ? issue.message : fallback;
     const error = errorFor(field);
     error.textContent = (error.textContent + ' ' + message).trim();
@@ -110,15 +263,15 @@ function begin() {
 export function startCheckout(track) {
   report('PageView', 'ViewContent');
   void load();
-  retry.addEventListener('click', load);
+  retry.addEventListener('click', () => (available && shipping.enabled ? chooseMethod() : load()));
+  wilaya.addEventListener('change', chooseWilaya);
+  method.addEventListener('change', chooseMethod);
+  commune.addEventListener('change', chooseCommune);
   form.addEventListener('focusin', begin);
   for (const link of document.querySelectorAll('a[data-buy]'))
     link.addEventListener('click', begin);
   for (const field of Object.values(fields))
-    field.addEventListener('input', () => {
-      field.removeAttribute('aria-invalid');
-      errorFor(field).textContent = '';
-    });
+    field.addEventListener('input', () => clearError(field));
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -128,20 +281,34 @@ export function startCheckout(track) {
     const phone = fields['customer.phone'].value
       .trim()
       .replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16));
-    for (const field of Object.values(fields)) {
-      field.removeAttribute('aria-invalid');
-      errorFor(field).textContent = '';
-    }
+    for (const field of Object.values(fields)) clearError(field);
     if (!name || !phone) return showIssues([{ path: !name ? 'customer.name' : 'customer.phone' }]);
     const body = { customer: { name, phone }, expected: quote, ...marketingDetails() };
-    const fingerprint = JSON.stringify({ name, phone, quote, consent: body.consent });
+    if (shipping.enabled) {
+      if (!commune.value) return showIssues([{ path: 'shipping.commune' }]);
+      body.shipping = {
+        wilayaCode: wilaya.value,
+        method: method.value,
+        commune: commune.value,
+        ...(!address.disabled && address.value.trim() && { address: address.value.trim() }),
+        ...(desk.value && { deskId: desk.value }),
+      };
+    }
+    const fingerprint = JSON.stringify({
+      name,
+      phone,
+      shipping: body.shipping,
+      quote,
+      consent: body.consent,
+    });
     if (attempt.fingerprint && attempt.fingerprint !== fingerprint)
       attempt = { key: crypto.randomUUID() };
     attempt.fingerprint = fingerprint;
     attempt.body ??= body;
     busy = true;
     submit.disabled = true;
-    for (const field of Object.values(fields)) field.readOnly = true;
+    delivery.disabled = true;
+    fields['customer.name'].readOnly = fields['customer.phone'].readOnly = true;
     submit.setAttribute('aria-busy', 'true');
     notice.textContent = '';
     try {
@@ -156,6 +323,7 @@ export function startCheckout(track) {
         'وصلنا طلبك. راح يتصل بيك الفريق باش يأكّدو معاك. رقم الطلب ' + result.reference;
       confirmation.focus();
     } catch (error) {
+      delivery.disabled = !shipping.enabled;
       const { status, data } = error;
       if (status === 409 && data.code === 'INTAKE_PRICE' && data.quote) {
         displayQuote(data.quote);
@@ -172,8 +340,8 @@ export function startCheckout(track) {
     } finally {
       busy = false;
       submit.removeAttribute('aria-busy');
-      submit.disabled = completed || !available;
-      for (const field of Object.values(fields)) field.readOnly = completed;
+      updateButton();
+      fields['customer.name'].readOnly = fields['customer.phone'].readOnly = completed;
     }
   });
 }
