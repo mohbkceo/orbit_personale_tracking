@@ -447,20 +447,22 @@ small {
   min-width: 0;
   font-weight: 500;
 }
-#delivery {
-  display: grid;
-  gap: 14px;
+.fields fieldset {
   min-width: 0;
   border: 0;
   padding: 0;
   margin: 0;
 }
-#delivery legend {
+#delivery {
+  display: grid;
+  gap: 14px;
+}
+#delivery > legend {
   font-weight: bold;
   margin-bottom: 10px;
 }
 .fields select,
-.fields input {
+.fields input:not([type='radio']) {
   border: 1px solid #d9d7d4;
   border-radius: 12px;
   background: white;
@@ -469,6 +471,48 @@ small {
   width: 100%;
   min-width: 0;
   font-weight: 400;
+}
+#delivery-method legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.delivery-options {
+  display: flex;
+  gap: 10px;
+}
+.delivery-options label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 6px;
+  min-height: 52px;
+  border: 1px solid #d9d7d4;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.delivery-options input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+.delivery-options svg {
+  width: 20px;
+  height: 20px;
+}
+.delivery-options label:has(:checked) {
+  border-color: var(--accent);
+  background: #fff6f0;
+  color: var(--accent);
+}
+.delivery-options label:has(:disabled:not(:checked)) {
+  color: var(--muted);
+  background: #fafafa;
+  cursor: default;
 }
 .fields small:empty {
   display: none;
