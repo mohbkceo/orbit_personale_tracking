@@ -447,8 +447,7 @@ small {
   min-width: 0;
   font-weight: 500;
 }
-.fields input,
-.fields select {
+.fields input {
   border: 1px solid #d9d7d4;
   border-radius: 12px;
   background: white;
@@ -458,10 +457,27 @@ small {
   min-width: 0;
   font-weight: 400;
 }
-.location {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+.fields small:empty {
+  display: none;
+}
+.fields small {
+  color: #aa210c;
+}
+#confirmation {
+  color: #16623d;
+  font-weight: 500;
+  margin-top: 14px;
+}
+#retry {
+  margin-top: 10px;
+}
+footer label:not([hidden]) {
+  display: block;
+  padding: 8px 0;
+}
+[data-amount] {
+  display: inline-block;
+  min-width: 4ch;
 }
 .summary {
   background: #fffaf6;

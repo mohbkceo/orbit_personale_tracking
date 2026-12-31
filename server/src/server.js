@@ -12,6 +12,7 @@ import { DzEvent } from './models/DzEvent.js';
 import { EventSubscription } from './models/EventSubscription.js';
 import { EventDiscoveryDelivery } from './models/EventDiscoveryDelivery.js';
 import { startCommerceJobs } from './jobs/commerce.js';
+import { LogixOrder } from './services/logixActivation.js';
 import { AccessSubscription } from './models/AccessSubscription.js';
 import { PaymentOrder } from './models/PaymentOrder.js';
 import { AnalyticsEvent } from './models/AnalyticsEvent.js';
@@ -46,7 +47,7 @@ await Promise.all([OnboardingFlow.createIndexes(), OnboardingConfiguration.creat
 await activeOnboarding();
 await Promise.all([User.createIndexes(), TelegramConnection.createIndexes(), BroadcastCampaign.createIndexes(), BroadcastRecipient.createIndexes(), BroadcastSettings.createIndexes(), BroadcastWorkerSlot.createIndexes(), BroadcastLaunchGuard.createIndexes(), BroadcastDailyQuota.createIndexes(), BroadcastSegment.createIndexes(), BroadcastInteraction.createIndexes(), MessagePreference.createIndexes(), AutomaticMessageTemplate.createIndexes(), AutomaticMessageRevision.createIndexes()]);
 await ensureAutomaticTemplates();
-await Promise.all([PaymentOrder.createIndexes(), AnalyticsEvent.createIndexes(), AdvertisingConsent.createIndexes()]);
+await Promise.all([PaymentOrder.createIndexes(), AnalyticsEvent.createIndexes(), AdvertisingConsent.createIndexes(), LogixOrder.createIndexes()]);
 if (env.SLICKPAY_ENABLED) {
   const indexes = await AccessSubscription.collection.indexes();
   if (!indexes.some((index) => index.name === 'activationLink_partial_unique') || indexes.some((index) => index.key.activationLink === 1 && index.unique && !index.partialFilterExpression)) throw new Error('Run npm run migrate:commerce -w server before enabling SlickPay.');

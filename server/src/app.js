@@ -55,6 +55,7 @@ import { supportRequestGuard } from './middleware/supportRequestGuard.js';
 import { adminUserActionRoutes } from './routes/adminUserActions.js';
 import { adminBroadcastRoutes, adminAudienceRoutes, adminBroadcastSettingsRoutes, messagePreferenceRoutes } from './routes/adminBroadcast.js';
 import { adminAutomaticMessageRoutes } from './routes/adminAutomaticMessages.js';
+import { logixRoutes } from './routes/logix.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -86,6 +87,7 @@ app.use('/api/admin/plans', adminPlanRoutes);
 app.use('/api/admin/features', adminFeatureRoutes);
 app.use('/api/public/plans', publicPlanRoutes);
 app.use('/api/public/config', publicConfigRoutes);
+app.use('/api/erp', logixRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin/analytics', adminAnalyticsRoutes);
 app.use('/api/admin/activation-links', adminActivationLinkRoutes);

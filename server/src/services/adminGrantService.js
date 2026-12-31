@@ -6,6 +6,7 @@ import { AccessSubscription } from '../models/AccessSubscription.js';
 import { currentSubscription, addDuration } from './accessService.js';
 import { audit } from './auditService.js';
 import { AppError } from '../utils/AppError.js';
+import { queueActivation } from './logixActivation.js';
 
 const fingerprint = (value) =>
   crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -82,6 +83,7 @@ export async function createAdminGrant(userId, adminId, input, ip) {
         ],
         { session },
       );
+      await queueActivation(grant, session);
       await audit('ADMIN_ACCESS_GRANTED', {
         actorType: 'ADMIN',
         actorId: adminId,

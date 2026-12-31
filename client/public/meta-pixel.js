@@ -25,7 +25,8 @@
     if (message.type === 'consent') { allowed = message.granted === true; window.fbq('consent', allowed ? 'grant' : 'revoke'); }
     if (message.type !== 'event' || !allowed || ids.has(message.eventId)) return;
     if (!['PageView', 'ViewContent', 'CompleteRegistration', 'InitiateCheckout', 'Purchase'].includes(message.name)) return;
-    if (!['/', '/pricing', '/features', '/about', '/register', '/checkout'].includes(message.path)) return;
+    if (message.path === '/lp/annual' && !['PageView', 'ViewContent', 'InitiateCheckout'].includes(message.name)) return;
+    if (!['/', '/lp/annual', '/pricing', '/features', '/about', '/register', '/checkout'].includes(message.path)) return;
     ids.add(message.eventId);
     history.replaceState(null, '', message.path);
     window.fbq('trackSingle', pixelId, message.name, message.data, { eventID: message.eventId });

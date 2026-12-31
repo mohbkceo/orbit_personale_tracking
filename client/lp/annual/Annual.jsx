@@ -11,14 +11,13 @@ import {
   Wallet,
   Target,
 } from 'lucide-react';
-import { ANNUAL_PRICE } from '../../../shared/annualOffer.js';
-
-const shippingEstimate = 0;
-
-function Money({ amount = ANNUAL_PRICE }) {
+function Money({ field = 'total' }) {
   return (
     <>
-      <bdi dir="ltr">{amount.toLocaleString('en-US')}</bdi> دج
+      <bdi dir="ltr" data-amount={field}>
+        …
+      </bdi>{' '}
+      دج
     </>
   );
 }
@@ -270,7 +269,15 @@ function Order() {
         <div className="fields">
           <label>
             الاسم واللقب
-            <input id="fullName" dir="auto" autoComplete="name" maxLength="100" required />
+            <input
+              id="fullName"
+              dir="auto"
+              autoComplete="name"
+              maxLength="100"
+              required
+              aria-describedby="name-error"
+            />
+            <small id="name-error" role="alert" />
           </label>
           <label>
             رقم الهاتف
@@ -281,26 +288,11 @@ function Order() {
               autoComplete="tel"
               placeholder="0550 12 34 56"
               required
-              maxLength="24"
+              maxLength="30"
+              aria-describedby="phone-error"
             />
+            <small id="phone-error" role="alert" />
           </label>
-          <div className="location">
-            <label>
-              الولاية
-              <select id="wilaya" autoComplete="address-level1" required>
-                <option value="">اختر الولاية</option>
-              </select>
-            </label>
-            <label>
-              البلدية
-              <select id="commune" autoComplete="address-level2" required disabled>
-                <option value="">اختر البلدية</option>
-              </select>
-            </label>
-          </div>
-          <button id="retry" type="button" hidden>
-            ما تحمّلتش القائمة. عاود جرّب
-          </button>
         </div>
         <div className="summary">
           <h3>
@@ -310,19 +302,13 @@ function Order() {
             <div>
               <dt>12 شهر</dt>
               <dd>
+                <Money field="items" />
+              </dd>
+            </div>
+            <div>
+              <dt>المجموع</dt>
+              <dd>
                 <Money />
-              </dd>
-            </div>
-            <div>
-              <dt>التوصيل (تقديري)</dt>
-              <dd>
-                <Money amount={shippingEstimate} />
-              </dd>
-            </div>
-            <div>
-              <dt>المجموع مع التوصيل</dt>
-              <dd>
-                <Money amount={ANNUAL_PRICE + shippingEstimate} />
               </dd>
             </div>
           </dl>
@@ -331,6 +317,10 @@ function Order() {
           </button>
           <small id="provider">سيتواصل معك الفريق بعد إتمام الطلب.</small>
           <p role="alert" id="notice" />
+          <button id="retry" type="button" hidden>
+            عاود جرّب
+          </button>
+          <p role="status" id="confirmation" tabIndex="-1" hidden />
         </div>
       </form>
       <footer>
@@ -339,7 +329,10 @@ function Order() {
           اشتراكك الحالي.
         </details>
         <details>
-          <summary>الخصوصية</summary>تستعمل Orbit معلوماتك باش تكمّل التسجيل والاشتراك.
+          <summary>الخصوصية</summary>تستعمل Orbit اسمك ورقمك باش يتصل بيك الفريق ويأكّد طلبك.
+          <label>
+            <input id="marketing" type="checkbox" /> نسمح بملفات تعريف الارتباط للإعلانات
+          </label>
           <label hidden>
             <input id="measurement" type="checkbox" /> نسمح لـ Orbit تقيس الزيارات والاشتراكات
           </label>

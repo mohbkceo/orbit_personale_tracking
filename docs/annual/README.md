@@ -2,15 +2,21 @@
 
 Vite prerenders the five sections at `/lp/annual` into `client/dist/lp/annual/index.html`. Keep that path ahead of the SPA fallback when deploying. The hero loads separately from the dashboard.
 
-## Checkout
+## Logix checkout
 
-The hero and sticky buttons take visitors to the form on this page. Selecting a wilaya filters the list of communes. The shipping estimate is a placeholder of 0 DZD for every location. No shipping service is configured. The displayed total of 2,500 DZD covers the annual subscription. Adding real delivery charges will require a server quote and an updated verified payment contract.
+The landing form asks for a name and phone. The server signs requests to Logix and offers only one unit of `annual-plan-365-days`. A quote determines the displayed DZD totals. A changed total requires another explicit confirmation. The form accepts submissions only for an active, live, 365-day subscription with ERP checkout and no shipping. The configuration cache lasts two minutes.
 
-The final button resolves the public annual plan and checks its term, price, currency and available payment method. It carries the selected ID and campaign parameters to the existing authenticated checkout. Registration and billing can read an optional 10-minute prefill draft in session storage. The draft is removed when read at checkout. Personal fields stay out of the URL and analytics.
+Set `LOGIX_ERP_URL`, `LOGIX_ERP_PAGE_ID` and `LOGIX_ERP_PAGE_SECRET` on the Railway production **orbit-server** service. Use private server variables exclusively. Do not add any of them to the client build. Run `node server/src/scripts/checkLogix.js` from the repository root with the server environment. This checks signed health, configuration, quote and **only** the `/test/orders` simulation. Public `GET /api/erp/health` exposes only connection and live flags on success.
 
-Submitting the landing form alone creates no order, sends no notification and grants no access. Team follow-up is manual. SlickPay verification and the existing manual sales options continue to depend on the published Orbit configuration.
+### Team workflow
 
-## Screenshots
+1. The customer submits a pending request. Logix returns an order reference and the team contacts the customer.
+2. After verifying payment and the account, use Orbit’s existing admin access grant with **Payment confirmed**, the annual plan and the exact Logix reference as the payment reference. The form never creates an account or grants access.
+3. The grant transaction queues an activation against that saved reference. The commerce worker sends the subscription ID and dates to Logix. Temporary failures retry with the same reference. Permanent errors enter the `review` state in `LogixOrder`. Activation links and separate SlickPay purchases have no Logix reference and remain independent.
+
+Logix owns conversions for these orders. The annual page sends anonymous visit counters to Logix. Marketing attribution and any ERP-configured browser Pixel events require advertising consent. The website never emits a Purchase for a Logix request. Use Logix for phone-confirmed sales. Orbit’s existing SlickPay report below covers online payments only.
+
+## Design reference before the Logix form change
 
 | View | First screen | Full page |
 | --- | --- | --- |
@@ -24,7 +30,7 @@ Submitting the landing form alone creates no order, sends no notification and gr
 
 The full-page captures freeze the Telegram animation at 4.9 seconds. The browser plays the sequence once when it scrolls into view, supports pause and replay, and waits for explicit playback with reduced motion.
 
-## Validation
+## Validation before the Logix form change
 
 Chromium emulation against the local production build showed no horizontal overflow. The hero button ended at 572, 751, 815, 535 and 698 CSS pixels respectively. The five-second visual review at 390 × 844 showed the promise, Telegram entry point, annual price and subscription button. No participant study was conducted.
 
@@ -32,7 +38,7 @@ Chromium emulation against the local production build showed no horizontal overf
 - Browser checks covered the three CTA placements, unavailable and changed-price refusal, registration, login, form prefill, attribution, homepage, Telegram playback, event screens, and a simulated SlickPay order through verification. No live charge or Telegram message was sent.
 - Lighthouse mobile on the local production build measured performance 97, accessibility 100, LCP 2.48 s, CLS 0, total blocking time 83 ms and 299,775 bytes transferred. A separate Chromium touch exercise reported a maximum lab INP of 64 ms with web-vitals. These are lab results on one machine. Live conversion and field performance remain unmeasured.
 
-## Measurement
+## Existing Orbit measurement
 
 Use the existing analytics store. A view is `page_viewed` on `/lp/annual`. The `annual_cta_clicked` event includes `hero`, `sticky` or `final` as its placement. The authenticated form records `annual_checkout_viewed` with the selected method. Registration, order creation and verification retain their existing server events `registration_completed`, `checkout_started` and `payment_confirmed`.
 
@@ -46,6 +52,6 @@ The numerator is the number of verified production annual SlickPay orders at 2,5
 
 ## Assets and data
 
-The supplied hand mockup and iOS captures are served as WebP assets. The Telegram sequence uses the relevant individual interface elements. Events uses the three distinct event screens as examples. The location selector uses 69 wilayas and 1,541 commune entries from [wadiemendja/algeria-communes-wilayas](https://github.com/wadiemendja/algeria-communes-wilayas) under the [MIT license](../../client/lp/annual/locations.LICENSE).
+The supplied hand mockup and iOS captures are served as WebP assets. The Telegram sequence uses the relevant individual interface elements. Events uses the three distinct event screens as examples.
 
 Thmanyah Sans Regular, Medium and Bold are resolved locally. The installed license restricts independent web distribution. Visitors without the font receive the self-hosted Noto Sans Arabic WOFF2 subsets.

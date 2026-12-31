@@ -4,6 +4,7 @@ import { PaymentOrder } from '../models/PaymentOrder.js';
 import { deliverMeta, metaProvider } from '../analytics/metaProvider.js';
 import { registerConversionProvider } from '../analytics/conversionDispatcher.js';
 import { verifyOrder } from '../services/paymentService.js';
+import { deliverActivation } from '../services/logixActivation.js';
 
 let running = false;
 export async function runCommerceJobs() {
@@ -20,6 +21,7 @@ export async function runCommerceJobs() {
       const orders = await PaymentOrder.find({ state: 'PROCESSING', invoiceId: { $exists: true }, environment: env.SLICKPAY_ENV, verifyAttempts: { $lt: 48 }, nextVerifyAt: { $lte: new Date() } }).sort({ nextVerifyAt: 1 }).limit(5);
       for (const order of orders) await verifyOrder(order);
     }
+    await deliverActivation();
   } catch { console.warn('commerce_worker_deferred'); }
   finally { running = false; }
 }
