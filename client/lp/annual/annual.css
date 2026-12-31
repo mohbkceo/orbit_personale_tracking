@@ -447,6 +447,19 @@ small {
   min-width: 0;
   font-weight: 500;
 }
+#delivery {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#delivery legend {
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+.fields select,
 .fields input {
   border: 1px solid #d9d7d4;
   border-radius: 12px;
@@ -480,6 +493,7 @@ footer label:not([hidden]) {
   min-width: 4ch;
 }
 .summary {
+  align-content: center;
   background: #fffaf6;
 }
 .summary h3 {
@@ -504,7 +518,8 @@ footer label:not([hidden]) {
   border-top: 1px solid var(--line);
 }
 .summary dd {
-  white-space: nowrap;
+  text-align: end;
+  margin-inline-start: 8px;
 }
 .summary small,
 #notice {

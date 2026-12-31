@@ -15,7 +15,7 @@ export function configured() {
 }
 
 const failure = (status, code) => ({ status, data: { code } });
-export async function callErp(method, path, { body, idempotencyKey } = {}) {
+export async function callErp(method, path, { body, idempotencyKey, query } = {}) {
   if (!configured()) return failure(503, 'ERP_NOT_CONFIGURED');
   const fullPath = '/api/intake/v1' + path;
   const payload = body === undefined ? '' : JSON.stringify(body);
@@ -25,7 +25,10 @@ export async function callErp(method, path, { body, idempotencyKey } = {}) {
     .update([timestamp, method, fullPath, digest].join('.'))
     .digest('hex');
   try {
-    const response = await fetch(env.LOGIX_ERP_URL.replace(/\/$/, '') + fullPath, {
+    // Logix signs the path without the query string.
+    const url = new URL(fullPath, env.LOGIX_ERP_URL);
+    if (query) url.search = new URLSearchParams(query).toString();
+    const response = await fetch(url.href, {
       method,
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
@@ -82,19 +85,70 @@ export function annualProduct(config) {
   return config.products?.find((item) => item.key === annualItems[0].key);
 }
 
-export function validQuote(data) {
+export function validTotals(value, shipped) {
+  return (
+    Number.isFinite(value?.items) &&
+    value.items > 0 &&
+    Number.isFinite(value.total) &&
+    (shipped
+      ? value.shipping === null || (Number.isFinite(value.shipping) && value.shipping >= 0)
+      : value.shipping === 0) &&
+    Math.abs(value.total - value.items - (value.shipping ?? 0)) < 0.005
+  );
+}
+
+export function validQuote(data, destination) {
   return (
     data?.currency === 'DZD' &&
-    data.totalIsFinal === true &&
-    data.shipping?.required === false &&
-    data.shipping.fee === 0 &&
+    data.shipping?.required === Boolean(destination) &&
+    (!destination || data.shipping.wilayaCode === destination.wilayaCode) &&
+    data.totalIsFinal === (data.shipping.fee !== null) &&
+    (data.shipping.fee !== null || data.shipping.state === 'UNKNOWN') &&
     data.items?.length === 1 &&
-    data.items[0].key === annualItems[0].key &&
+    data.items[0]?.key === annualItems[0].key &&
     data.items[0].quantity === 1 &&
-    [data.total, data.subtotal].every((value) => Number.isFinite(value) && value > 0)
+    validTotals(totals(data), Boolean(destination))
   );
 }
 
 export function totals(data) {
   return { items: data.subtotal, shipping: data.shipping.fee, total: data.total };
+}
+
+export async function deliveryWilayas(methods) {
+  const result = await callErp('GET', '/shipping/wilayas');
+  if (result.status !== 200) return result;
+  const { currency, wilayas } = result.data;
+  if (currency !== 'DZD' || !Array.isArray(wilayas)) return failure(502, 'INVALID_RESPONSE');
+  return {
+    status: 200,
+    data: {
+      wilayas: wilayas
+        .map((row) => ({
+          code: row.code,
+          name: row.name,
+          nameArabic: row.nameArabic,
+          methods: methods.filter((m) => ['FREE', 'AVAILABLE', 'UNKNOWN'].includes(row[m]?.state)),
+        }))
+        .filter((row) => row.methods.length && /^\d{2}$/.test(row.code) && row.name),
+    },
+  };
+}
+
+export async function deliveryCommunes({ wilayaCode, method }) {
+  const result = await callErp('GET', `/shipping/wilayas/${wilayaCode}/communes`, {
+    query: { method },
+  });
+  if (result.status !== 200) return result;
+  const data = result.data;
+  if (data.wilaya?.code !== wilayaCode || data.method !== method || !Array.isArray(data.communes))
+    return failure(502, 'INVALID_RESPONSE');
+  return {
+    status: 200,
+    data: {
+      communes: data.communes
+        .filter((c) => c?.name)
+        .map(({ name, nameArabic }) => ({ name, nameArabic })),
+    },
+  };
 }
